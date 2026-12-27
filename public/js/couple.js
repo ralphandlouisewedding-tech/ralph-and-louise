@@ -103,22 +103,31 @@ export default function couple(root, ctx) {
     }
 
     const label = el('input', { id: 'inv-label', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'Santos family' });
-    const names = el('input', { id: 'inv-guests', maxlength: '1000', autocomplete: 'off', placeholder: 'Maria Santos' });
+    // One line for each name. The first is enough: whoever replies can add the rest of the family.
+    const names = el('div', { class: 'people' });
+    const nameLine = () => {
+      const n = names.children.length, input = el('input', { id: n ? null : 'inv-guests', maxlength: '80', autocomplete: 'off', placeholder: n ? 'Another name' : 'Maria Santos', 'aria-label': n ? `Name ${n + 1}` : null });
+      const line = el('div', { class: 'field' }, input, n > 0 && act('Remove', () => { line.remove(); more.hidden = false; more.focus(); }));
+      names.append(line); more.hidden = names.children.length >= 20;
+      return input;
+    };
+    const more = act('+ Add another name', () => nameLine().focus());
+    nameLine();
     const add = el('button', { class: 'btn full' }, 'Add');
     const form = el('form', { class: 'panel adding', 'aria-label': 'Add an invitation', onsubmit: async e => {
       e.preventDefault(); error.textContent = '';
-      const to = label.value.trim(), guests = [...new Set(names.value.split(/[,\n]/).map(s => s.trim()).filter(Boolean))];
+      const to = label.value.trim(), guests = [...new Set([...names.querySelectorAll('input')].flatMap(n => n.value.split(',')).map(s => s.trim()).filter(Boolean))];
       if (!to) return;
       add.disabled = true;
       try {
         fresh = (await api.addInvite({ label: to, guests: guests.length ? guests : [to] })).code;
         data = await api.admin();
-        label.value = names.value = ''; show = look = search.value = ''; order = pick.value = 'new';
+        label.value = ''; names.replaceChildren(); nameLine(); show = look = search.value = ''; order = pick.value = 'new';
         refresh();
         sheet(data.invites.find(i => i.code === fresh), label);
       } catch (x) { fail(error, x); } finally { add.disabled = false; }
     } }, el('label', { class: 'field', for: 'inv-label' }, 'Invitation for', label),
-      el('label', { class: 'field', for: 'inv-guests' }, 'Who replies for them. They add how many are coming.', names), add);
+      el('div', { class: 'who' }, el('label', { for: 'inv-guests' }, 'Who replies for them. They add how many are coming.'), names, more), add);
 
     function remove(i) {
       const wrong = el('p', { class: 'error', role: 'alert' });
