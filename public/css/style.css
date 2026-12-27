@@ -243,8 +243,8 @@ thead button{min-height:34px;display:inline-flex;align-items:center;gap:8px}thea
 .pill{display:inline-block;font-size:14px;padding:1px 11px;border-radius:40px;border:1px solid transparent}
 .pill.new{border-color:color-mix(in srgb,var(--wine) 40%,transparent)}.pill.seen{background:var(--champagne)}.pill.yes{background:var(--olive);color:var(--ivory)}.pill.no{background:var(--burgundy);color:var(--ivory)}
 .answers{display:grid;gap:4px}.answers .reply{white-space:normal;align-items:baseline}.answers .pet{--c:none}
-.link{white-space:nowrap}.link>span{display:flex;gap:0 18px}.link button{flex:none}
-.link span button,.end>button:not(.btn),.sheet .done{min-height:26px;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1px}
+.link{white-space:nowrap}
+.link button,.end>button:not(.btn),.sheet .done{min-height:26px;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1px}
 .board .btn,.sheet .btn{min-height:36px;padding:0 18px}.board .field{font-size:13px}.board .field input{min-height:34px;padding:3px 0;font-size:15px}.reply::before{width:8px;height:8px}
 @media(min-width:761px){.top{display:grid;grid-template-columns:1fr auto;column-gap:30px}.top .sums{grid-area:1/2/3/3;margin:0;align-self:end}.top .share{grid-column:1/-1;margin-top:16px}}
 .fresh>*{animation:fresh 3.5s ease-out}@keyframes fresh{from,40%{background:color-mix(in srgb,var(--sage) 55%,#fdfaf2)}}
@@ -252,7 +252,8 @@ thead button{min-height:34px;display:inline-flex;align-items:center;gap:8px}thea
 .sheet>div{width:min(92vw,390px);padding:28px 26px 16px;background:#f1e9db;color:var(--wine);display:grid;gap:12px;justify-items:center;text-align:center;overflow-wrap:anywhere}
 .sheet h3{font-size:21px;font-weight:600}.sheet canvas{width:min(56vw,190px)}.sheet .address{font-size:13px}
 .sheet .row{justify-content:center}.sheet button{position:static;color:inherit}.sheet .btn.full,.sheet .btn:hover{color:var(--ivory)}.sheet .done{min-height:36px}
-@media(max-width:1180px){.link>span{display:grid;justify-items:start}#couple .roll :is(th,td){padding-inline:14px}}
+@media(max-width:1180px){#couple .roll :is(th,td){padding-inline:14px}}
+@media(max-width:840px){#couple .roll :is(th,td){padding-inline:10px}}
 @media(max-width:1000px){
 .board{grid-template-columns:1fr;grid-template-rows:auto 1fr}
 .rail{position:static;height:auto;display:grid;grid-template-columns:auto 1fr;gap:8px 20px;padding:12px 20px 0;background-image:url(../img/satin-wide.webp)}
@@ -267,7 +268,7 @@ thead button{min-height:34px;display:inline-flex;align-items:center;gap:8px}thea
 .roll,.roll tbody,.roll tr{display:block}.roll thead{display:none}
 #couple .roll tr{display:grid;grid-template-columns:1fr auto;gap:9px 14px;padding:14px 16px;border-top:1px solid var(--line)}#couple .roll .new tr{border:0;background:color-mix(in srgb,var(--champagne) 46%,#fdfaf2);grid-template-columns:1fr}
 #couple .roll :is(td,tbody th){padding:0;border:0;width:auto;min-width:0;background:none}#couple .roll td:nth-of-type(n+2){grid-column:1/-1}#couple .roll td.end{width:auto}#couple .roll td.link,#couple .roll tr:not(.new *)>td.end{grid-column:auto}#couple .roll .new td{padding:0;background:none}#couple .state{text-align:right}#couple .roll .party:has(.none){display:none}#couple .roll tr>td.empty{grid-column:1/-1}
-#couple .roll .new .btn{width:100%}.link span button,.end>button:not(.btn){min-height:44px}.link>span{display:flex}
+#couple .roll .new .btn{width:100%}.link button,.end>button:not(.btn){min-height:44px}
 .sums{display:grid;grid-template-columns:1fr 1fr}.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-20px;padding-inline:20px;flex-basis:calc(100% + 40px)}.tabs button{flex:none}
 .tools input{flex-basis:100%}.tools .btn{margin:0;padding:0 16px}
 }
