@@ -1,5 +1,5 @@
-// The envelope. It lifts a little when touched, opens when pressed, and its card rises and becomes the reply form.
-// Sending puts the card back and seals it. The layers in img/envelope come from render/envelope.py.
+// The envelope. It lifts a little when touched, opens when pressed, and its card rises and becomes the reply form,
+// still standing in the open envelope. Sending puts the card back and seals it. The layers in img/envelope come from render/envelope.py.
 import { el, calm, clamp, lerp, onFrame } from './util.js';
 import api from './api.js';
 
@@ -18,7 +18,10 @@ export default function rsvp(root, cfg, ctx) {
   const envelope = el('button', { type: 'button', class: 'envelope', 'aria-label': 'Open the envelope', onclick: open }, canvas);
   const hint = el('p', { class: 'hint', 'aria-hidden': 'true' }, 'Tap to open'), letter = el('div', { class: 'letter', tabindex: '-1', hidden: true });
   const cover = el('div', { class: 'cover' }, title, envelope, hint);
-  root.append(...posies, cover, letter);
+  // The open envelope in two layers: the paper stands between them.
+  const layer = name => el('img', { alt: '', class: name, width: String(W), height: String(H), draggable: 'false' });
+  const rear = layer('rear'), fore = layer('fore'), paper = el('div', { class: 'paper', hidden: true }, rear, letter, fore);
+  root.append(...posies, cover, paper);
   let invite = null, moving = false, lifted = 0, risen = 0;
 
   // ---- drawing
@@ -78,6 +81,7 @@ export default function rsvp(root, cfg, ctx) {
     for (let i = 0; i <= OPEN; i++) flap(i);
     ['back', 'card', 'front'].forEach(picture);
     posies.forEach((p, i) => { p.src = `img/envelope/posy${i}.webp`; });
+    rear.src = picture('back').src; fore.src = picture('front').src;
   }, { rootMargin: '150% 0px' });
   early.observe(root);
   // On first sight the flap stirs once, so it reads as something to open.
@@ -118,6 +122,21 @@ export default function rsvp(root, cfg, ctx) {
   const stamp = () => letter.querySelector('.stamp') || letter.appendChild(el('span', { class: 'stamp', 'aria-hidden': 'true' }));
   const words = () => [...letter.children].filter(n => !n.classList.contains('stamp'));
 
+  // Where the two layers must be to lie exactly over the drawn envelope.
+  const asDrawn = () => {
+    const c = canvas.getBoundingClientRect(), r = rear.getBoundingClientRect();
+    return { transform: `translate(${c.left - r.left}px,${c.top - r.top}px) scale(${c.width / r.width})` };
+  };
+  const layers = (from, to, ms) => Promise.all([rear, fore].map(n => move(n, [from, to], ms)));
+  // The paper takes over from the drawing, or gives way to it. The cover keeps its place meanwhile, however long the letter is.
+  function swap(on) {
+    if (on) { const at = cover.offsetTop - parseFloat(getComputedStyle(root).paddingTop); cover.style.alignSelf = 'start'; cover.style.marginTop = `${at}px`; }
+    letter.hidden = paper.hidden = !on;
+    root.classList.toggle('opened', on);
+    if (!on) cover.style.alignSelf = cover.style.marginTop = '';
+    canvas.style.visibility = on ? 'hidden' : '';
+  }
+
   // Room for the card above the envelope, clear of the bar at the top.
   let drop = 0;
   const makeRoom = on => {
@@ -136,36 +155,30 @@ export default function rsvp(root, cfg, ctx) {
     await lift(OPEN, 1500);
     petals();
     await rise(1, 1350, t => settle(swing(t) * .6 + t * .4));
-    letter.hidden = false;
+    swap(true);
     const mark = stamp();
     mark.hidden = false;
     move(mark, [{ opacity: 1 }, { opacity: 0 }], 450).then(() => { mark.hidden = true; });
     words().forEach((n, i) => move(n, [{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], 700, 480 + i * 90));
     const shown = move(letter, [asCard(), asForm], 1150);
-    drawEmpty();
-    await Promise.all([shown, move(envelope, [{ opacity: 1, translate: `0 ${drop}px` }, { opacity: 0, translate: `0 ${drop + 90}px` }], 900)]);
+    await Promise.all([shown, layers(asDrawn(), { transform: 'none' }, 1150)]);
     cover.classList.add('away');
     letter.focus({ preventScroll: true });
     if (Math.abs(root.getBoundingClientRect().top) > 8) root.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
     moving = false;
-  }
-  // The open envelope once its card has left it.
-  function drawEmpty() {
-    g.clearRect(0, 0, W, H);
-    g.drawImage(picture('back'), 0, 0, W, H);
   }
   async function close() {
     moving = true;
     state();
     root.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
     cover.classList.remove('away');
-    drawEmpty();
     const mark = stamp();
     mark.hidden = false;
     move(mark, [{ opacity: 0 }, { opacity: 1 }], 400, 450);
     words().forEach(n => { n.style.opacity = 0; move(n, [{ opacity: 1 }, { opacity: 0 }], 300); });
-    await Promise.all([move(letter, [asForm, asCard()], 1050), move(envelope, [{ opacity: 0, translate: `0 ${drop + 90}px` }, { opacity: 1, translate: `0 ${drop}px` }], 900)]);
-    letter.hidden = true;
+    await Promise.all([move(letter, [asForm, asCard()], 1050), layers({ transform: 'none' }, asDrawn(), 1050)]);
+    draw();
+    swap(false);
     if (Math.abs(root.getBoundingClientRect().top) > 8) root.scrollIntoView({ behavior: 'auto' });
     await rise(0, 1100, swing);
     makeRoom(false);
@@ -207,7 +220,13 @@ export default function rsvp(root, cfg, ctx) {
   // The letter turns to another page without closing.
   async function page(write) {
     await Promise.all(words().map(n => move(n, [{ opacity: 1 }, { opacity: 0 }], 220)));
+    const before = letter.offsetHeight;
     write();
+    const more = letter.offsetHeight - before;
+    if (more > 0) { // the paper slides further out
+      move(letter, [{ clipPath: `inset(-90px -90px ${more}px)` }, { clipPath: 'inset(-90px)' }], 900);
+      layers({ transform: `translateY(${-more}px)` }, { transform: 'none' }, 900);
+    }
     words().forEach((n, i) => move(n, [{ opacity: 0, translate: '0 12px' }, { opacity: 1, translate: '0 0' }], 600, i * 70));
     letter.focus({ preventScroll: true });
     if (letter.getBoundingClientRect().top < 0) root.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' });
