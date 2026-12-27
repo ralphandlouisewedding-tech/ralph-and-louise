@@ -179,6 +179,11 @@ legend{font:28px/1.1 var(--show);float:left;padding:0;overflow-wrap:anywhere}
 .choice label{min-height:44px;display:inline-flex;align-items:center;padding:0 20px;border:1px solid currentColor;border-radius:40px;cursor:pointer;transition:background .3s,color .3s}
 .choice input:checked+label{background:var(--olive);border-color:var(--olive);color:var(--ivory)}
 .choice input:focus-visible+label{outline:2px solid var(--burgundy);outline-offset:3px}
+.party .stepper{clear:both;display:flex;align-items:center;gap:22px}
+.stepper button{width:48px;height:48px;border:1px solid currentColor;border-radius:50%;font:26px/1 var(--read);display:grid;place-items:center;transition:background .3s,color .3s}.stepper button:hover:not(:disabled){background:var(--burgundy);color:var(--ivory);border-color:var(--burgundy)}.stepper button:disabled{opacity:.3;cursor:default}
+.total{min-width:1.3em;text-align:center;font:54px/1 var(--read);font-variant-numeric:lining-nums tabular-nums}
+.extras{display:grid;gap:20px}.extras:empty{display:none}.extras li{display:grid;grid-template-columns:1fr 1fr auto;gap:8px 20px;align-items:end}.extras li>button{min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1px}
+@media(max-width:560px){.extras li{grid-template-columns:1fr;padding-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--wine) 18%,transparent)}.extras li>button{justify-self:start}.extras li:last-child{border:0}}
 .field{display:grid;gap:2px;width:100%;font-size:15px}
 .field input,.field textarea{width:100%;min-height:44px;background:none;border:0;border-bottom:1px solid currentColor;border-radius:0;padding:6px 0;font-size:18px}
 .field textarea{resize:vertical}
@@ -232,6 +237,7 @@ thead button{min-height:34px;display:inline-flex;align-items:center;gap:8px}thea
 #couple .roll .new td{vertical-align:bottom;background:color-mix(in srgb,var(--champagne) 46%,#fdfaf2);padding-block:9px 12px}.new input::placeholder{color:color-mix(in srgb,var(--ink) 62%,transparent)}
 #couple .roll td.end{text-align:right;width:1%}
 .roll small{display:block;font-size:13px;line-height:1.4;color:color-mix(in srgb,var(--ink) 76%,var(--ivory))}
+.roll .party{white-space:nowrap}.roll .party b{font:24px/1 var(--read);font-variant-numeric:lining-nums}
 .state{white-space:nowrap}.state small{margin-top:4px}
 .pill{display:inline-block;font-size:14px;padding:1px 11px;border-radius:40px;border:1px solid transparent}
 .pill.new{border-color:color-mix(in srgb,var(--wine) 40%,transparent)}.pill.seen{background:var(--champagne)}.pill.yes{background:var(--olive);color:var(--ivory)}.pill.no{background:var(--burgundy);color:var(--ivory)}
@@ -260,7 +266,7 @@ thead button{min-height:34px;display:inline-flex;align-items:center;gap:8px}thea
 .scroll:has(thead th:nth-child(3)) tbody th,.scroll:has(thead th:nth-child(3)) thead th:first-child{position:sticky;left:0;z-index:1}#couple tbody th{background:#fdfaf2}
 .roll,.roll tbody,.roll tr{display:block}.roll thead{display:none}
 #couple .roll tr{display:grid;grid-template-columns:1fr auto;gap:9px 14px;padding:14px 16px;border-top:1px solid var(--line)}#couple .roll .new tr{border:0;background:color-mix(in srgb,var(--champagne) 46%,#fdfaf2);grid-template-columns:1fr}
-#couple .roll :is(td,tbody th){padding:0;border:0;width:auto;min-width:0;background:none}#couple .roll td:nth-of-type(n+2){grid-column:1/-1}#couple .roll td.end{text-align:left;width:auto}#couple .roll .new td{padding:0;background:none}#couple .state{text-align:right}#couple .roll tr>td.empty{grid-column:1/-1}
+#couple .roll :is(td,tbody th){padding:0;border:0;width:auto;min-width:0;background:none}#couple .roll td:nth-of-type(n+2){grid-column:1/-1}#couple .roll td.end{text-align:left;width:auto}#couple .roll .new td{padding:0;background:none}#couple .state{text-align:right}#couple .roll .party:has(.none){display:none}#couple .roll tr>td.empty{grid-column:1/-1}
 #couple .roll .new .btn{width:100%}.link span button,.end>button:not(.btn){min-height:44px}.mini{display:inline-block}.link>span{margin-left:14px}
 .sums{display:grid;grid-template-columns:1fr 1fr}.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-20px;padding-inline:20px;flex-basis:calc(100% + 40px)}.tabs button{flex:none}
 .tools input{flex-basis:100%}.tools .btn{margin:0;padding:0 16px}

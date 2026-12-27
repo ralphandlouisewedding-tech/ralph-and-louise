@@ -238,19 +238,47 @@ export default function rsvp(root, cfg, ctx) {
       el('label', { class: 'field', for: 'other-names' }, 'Others on your invitation, separated by commas', others), error, go));
   }
 
+  // How many are coming, with a line for each person added to the names on the invitation.
+  function party(guests, extras, change) {
+    const total = el('output', { class: 'total', 'aria-live': 'polite' }), rows = el('ul', { class: 'extras' });
+    const less = el('button', { type: 'button', 'aria-label': 'One less', onclick: () => remove(extras.length - 1) }, '−');
+    const plus = el('button', { type: 'button', 'aria-label': 'Add one more', onclick: () => { extras.push({ name: '', diet: '' }); draw(); show(rows.lastElementChild); } }, '+');
+    const set = el('fieldset', { class: 'party' }, el('legend', {}, 'How many of you are coming?'), el('div', { class: 'stepper' }, less, total, plus),
+      el('p', { class: 'soft' }, 'Press + for each person coming with you.'), rows);
+    const going = () => guests.filter(g => g.coming).length;
+    const show = li => { if (!calm) li.animate([{ opacity: 0, translate: '0 -8px' }, { opacity: 1, translate: '0 0' }], { duration: 450, easing: 'ease-out' }); };
+    function remove(i) { extras.splice(i, 1); draw(); (extras.length ? less : plus).focus({ preventScroll: true }); }
+    function draw() {
+      rows.replaceChildren(...extras.map((g, i) => {
+        const field = (key, text, max) => el('label', { class: 'field', for: `${key}-${i}` }, text, el('input', { id: `${key}-${i}`, maxlength: String(max), autocomplete: 'off', value: g[key], oninput: e => { g[key] = e.target.value; } }));
+        return el('li', {}, field('name', 'Name', 80), field('diet', 'Allergies or dietary needs', 200), el('button', { type: 'button', 'aria-label': `Remove ${g.name || `person ${going() + i + 1}`}`, onclick: () => remove(i) }, 'Remove'));
+      }));
+      count();
+    }
+    function count() {
+      const n = going() + extras.length;
+      total.textContent = n; set.hidden = !going();
+      less.disabled = !extras.length; plus.disabled = guests.length + extras.length >= cfg.rsvp.guestsPerInvite;
+      change(n);
+    }
+    draw();
+    return { set, count };
+  }
+
   function form(inv) {
     const reply = {
       guests: inv.guests.map(name => {
         const old = inv.rsvp?.guests.find(g => g.name === name);
         return { name, coming: old ? old.coming : null, diet: old?.diet || '' };
       }),
+      extras: (inv.rsvp?.guests || []).filter(g => g.added).map(({ name, diet }) => ({ name, diet })),
       pet: inv.rsvp?.pet ? { ...inv.rsvp.pet } : null,
     };
     const rows = reply.guests.map((g, i) => {
       const diet = el('input', { id: 'diet' + i, maxlength: '200', value: g.diet, oninput: e => { g.diet = e.target.value; } });
       const more = el('label', { class: 'field', for: 'diet' + i }, 'Allergies or dietary needs', diet);
       more.hidden = !g.coming;
-      return el('fieldset', {}, el('legend', {}, g.name), choice('I’ll be there', 'I can’t', g.coming, v => { g.coming = v; more.hidden = !v; pets(); }), more);
+      return el('fieldset', {}, el('legend', {}, g.name), choice('I’ll be there', 'I can’t', g.coming, v => { g.coming = v; more.hidden = !v; group.count(); pets(); }), more);
     });
     const pet = reply.pet || { name: '', type: '', count: 1 };
     let bring = inv.rsvp ? !!inv.rsvp.pet : null;
@@ -263,6 +291,7 @@ export default function rsvp(root, cfg, ctx) {
     const petMore = el('div', { class: 'trio' }, field('name', 'Pet’s name'), field('type', 'Type of pet'), field('count', 'Number of pets', { type: 'number', min: '1', max: '9', inputmode: 'numeric' }));
     const petChoice = choice('Yes, I’ll be bringing my pet!', 'No, just me!', bring, v => { bring = v; pets(); });
     const petSet = el('fieldset', {}, el('legend', {}, 'Will you be bringing a furry companion?'), petChoice, petMore);
+    const group = party(reply.guests, reply.extras, n => { petChoice.lastElementChild.textContent = n > 1 ? 'No, just us!' : 'No, just me!'; });
     function pets() {
       const any = cfg.rsvp.pets && reply.guests.some(g => g.coming);
       petSet.hidden = !any;
@@ -277,12 +306,13 @@ export default function rsvp(root, cfg, ctx) {
         e.preventDefault();
         busy(send, error, async () => {
           const going = reply.guests.some(g => g.coming);
-          const out = { guests: reply.guests.map(g => ({ ...g, diet: g.coming ? g.diet.trim() : '' })), pet: going && bring ? pet : null };
+          const extras = going ? reply.extras.map(g => ({ name: g.name.trim(), coming: true, diet: g.diet.trim(), added: true })) : [];
+          const out = { guests: [...reply.guests.map(g => ({ ...g, diet: g.coming ? g.diet.trim() : '' })), ...extras], pet: going && bring ? pet : null };
           await api.rsvp(inv.code, out);
           inv.rsvp = out;
           await close();
         });
-      } }, rows, cfg.rsvp.pets && petSet, error, send));
+      } }, rows, group.set, cfg.rsvp.pets && petSet, error, send));
   }
 
   ctx.onInvite(inv => { invite = inv; state(); if (!letter.hidden) page(() => inv ? form(inv) : ask()); });

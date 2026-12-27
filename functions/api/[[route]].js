@@ -99,12 +99,15 @@ const routes = {
   async 'POST rsvp'({ request, env, body }) {
     const i = await findInvite(request, env, body.code);
     if (closed()) throw new Stop(403, 'Replies are now closed.');
-    // Only the names on the invitation can be answered for: no added guests.
+    // Everyone named on the invitation answers. Whoever comes along with them is added below.
     const guests = i.guests.map(name => {
       const g = Array.isArray(body.guests) && body.guests.find(x => x?.name === name);
       if (!g || typeof g.coming !== 'boolean') throw new Stop(400, `Please answer for ${name}.`);
       return { name, coming: g.coming, diet: g.coming ? str(g.diet, 200, false) : '' };
     });
+    const more = guests.some(g => g.coming) && Array.isArray(body.guests) ? body.guests.filter(g => g?.added === true) : [];
+    if (more.length && guests.length + more.length > cfg.rsvp.guestsPerInvite) throw new Stop(400, `One invitation can bring up to ${cfg.rsvp.guestsPerInvite} people.`);
+    guests.push(...more.map(g => ({ name: str(g.name, 80, false), coming: true, diet: str(g.diet, 200, false), added: true })));
     let pet = null;
     if (cfg.rsvp.pets && body.pet && guests.some(g => g.coming)) {
       const count = Math.round(Number(body.pet.count));

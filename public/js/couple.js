@@ -31,11 +31,13 @@ export default function couple(root, ctx) {
 
   // Every invited person, with their answer.
   const petOf = i => i.rsvp?.pet ? `${i.rsvp.pet.name}, ${i.rsvp.pet.type.toLowerCase()}${i.rsvp.pet.count > 1 ? ` × ${i.rsvp.pet.count}` : ''}` : '';
-  const answer = (i, name) => i.rsvp?.guests.find(g => g.name === name);
-  const people = () => data.invites.flatMap(i => i.guests.map((name, n) => {
+  const answer = (i, name) => i.rsvp?.guests.find(g => !g.added && g.name === name);
+  const extras = i => (i.rsvp?.guests || []).filter(g => g.added).map(g => ({ ...g, name: g.name || `Guest of ${i.label}` }));
+  const coming = i => i.rsvp.guests.filter(g => g.coming).length;
+  const people = () => data.invites.flatMap(i => [...i.guests.map((name, n) => {
     const g = answer(i, name);
     return { name, invitation: i.label, reply: g ? (g.coming ? 'Coming' : 'Can’t come') : 'Waiting', diet: g?.diet || '', pet: n ? '' : petOf(i) };
-  }));
+  }), ...extras(i).map(g => ({ name: g.name, invitation: i.label, reply: 'Coming', diet: g.diet, pet: '' }))]);
   const KIND = { Coming: 'yes', 'Can’t come': 'no', Waiting: 'wait' };
   const reply = r => el('span', { class: 'reply ' + KIND[r] }, r);
 
@@ -75,14 +77,14 @@ export default function couple(root, ctx) {
 
     refresh = () => {
       const all = people(), count = r => all.filter(p => p.reply === r).length;
-      sums.replaceChildren(...[['Invited', all.length], ...Object.keys(KIND).map(r => [r, count(r), KIND[r]])].map(([t, n, k]) => el('div', {}, el('dt', { class: k && 'reply ' + k }, t), el('dd', {}, String(n)))));
+      sums.replaceChildren(...[['Invitations', data.invites.length], ...Object.keys(KIND).map(r => [r, count(r), KIND[r]])].map(([t, n, k]) => el('div', {}, el('dt', { class: k && 'reply ' + k }, t), el('dd', {}, String(n)))));
       share.replaceChildren(...Object.entries(KIND).filter(([r]) => count(r)).map(([r, k]) => el('i', { class: k, style: `flex-grow:${count(r)}` })));
       tabs.replaceChildren(...[['', 'All'], ...Object.entries(STATUS)].map(([k, t]) => act([t, ' ', el('b', {}, String(data.invites.filter(i => !k || statusOf(i) === k).length))], () => { show = k; refresh(); tabs.querySelector('[aria-pressed=true]').focus(); }, { 'aria-pressed': String(show === k) })));
       const q = look.trim().toLowerCase(), last = i => i.replied_at || i.opened_at || '';
-      const rows = data.invites.filter(i => (!show || statusOf(i) === show) && (!q || [i.label, ...i.guests].some(v => v.toLowerCase().includes(q))));
+      const rows = data.invites.filter(i => (!show || statusOf(i) === show) && (!q || [i.label, ...i.guests, ...extras(i).map(g => g.name)].some(v => v.toLowerCase().includes(q))));
       if (order === 'name') rows.sort((a, b) => a.label.localeCompare(b.label));
       if (order === 'last') rows.sort((a, b) => last(b).localeCompare(last(a)));
-      body.replaceChildren(...(rows.length ? rows.map(line) : [el('tr', {}, el('td', { colspan: '5', class: 'empty' }, data.invites.length ? 'No invitations match.' : 'Your list is empty. Type a name above and press Add to make the first link.'))]));
+      body.replaceChildren(...(rows.length ? rows.map(line) : [el('tr', {}, el('td', { colspan: '6', class: 'empty' }, data.invites.length ? 'No invitations match.' : 'Your list is empty. Type a name above and press Add to make the first link.'))]));
       told.textContent = data.invites.length ? `${rows.length} of ${data.invites.length} invitations` : '';
     };
 
@@ -91,16 +93,17 @@ export default function couple(root, ctx) {
       return el('tr', { class: i.code === fresh ? 'fresh' : null },
         el('th', { scope: 'row' }, i.label),
         el('td', { class: 'state' }, el('span', { class: 'pill ' + s }, STATUS[s]), (i.rsvp || i.opened_at) && el('small', {}, i.rsvp ? `Replied ${when(i.replied_at)}` : when(i.opened_at))),
+        el('td', { class: 'party' }, i.rsvp ? [el('b', {}, String(coming(i))), el('span', {}, ' coming')] : el('span', { class: 'none', 'aria-hidden': 'true' }, '–')),
         el('td', {}, el('ul', { class: 'answers' }, i.guests.map(name => {
           const g = answer(i, name), r = g ? (g.coming ? 'Coming' : 'Can’t come') : 'Waiting';
           return el('li', { class: 'reply ' + KIND[r] }, el('span', {}, name, el('small', {}, r, g?.diet && `. ${g.diet}`)));
-        }), pet && el('li', { class: 'reply pet' }, el('span', {}, pet, el('small', {}, 'Pet'))))),
+        }), extras(i).map(g => el('li', { class: 'reply yes' }, el('span', {}, g.name, el('small', {}, 'Added in their reply', g.diet && `. ${g.diet}`)))), pet && el('li', { class: 'reply pet' }, el('span', {}, pet, el('small', {}, 'Pet'))))),
         el('td', { class: 'link' }, act(code(i, 3), () => sheet(i), { class: 'mini', 'aria-label': `QR code and link for ${i.label}` }), el('span', {}, copier(cfg.preview ? i.code : linkFor(i.code), cfg.preview ? 'Copy code' : 'Copy link'), act('QR and share', () => sheet(i)))),
         el('td', { class: 'end' }, act('Delete', () => remove(i), { 'aria-label': `Delete ${i.label}` })));
     }
 
     const label = el('input', { id: 'inv-label', form: 'add', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'Santos family' });
-    const names = el('input', { id: 'inv-guests', form: 'add', maxlength: '1000', autocomplete: 'off', placeholder: 'Maria Santos, Jose Santos' });
+    const names = el('input', { id: 'inv-guests', form: 'add', maxlength: '1000', autocomplete: 'off', placeholder: 'Maria Santos' });
     const add = el('button', { class: 'btn full', form: 'add' }, 'Add');
     const form = el('form', { id: 'add', hidden: true, onsubmit: async e => {
       e.preventDefault(); error.textContent = '';
@@ -133,10 +136,10 @@ export default function couple(root, ctx) {
       el('header', { class: 'top' }, el('h2', {}, 'Guest list'), el('p', {}, days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} until ${cfg.dateText}` : cfg.dateText), sums, share),
       el('div', { class: 'tools' }, tabs, search, pick), form, error,
       panel('', el('table', { class: 'roll' },
-        el('thead', {}, el('tr', {}, ['Invitation', 'Status', 'Guests and answers', 'Their link'].map(t => el('th', { scope: 'col' }, t)), el('th', { scope: 'col' }, el('span', { class: 'sr' }, 'Delete')))),
+        el('thead', {}, el('tr', {}, ['Invitation', 'Status', 'How many', 'Guests and answers', 'Their link'].map(t => el('th', { scope: 'col' }, t)), el('th', { scope: 'col' }, el('span', { class: 'sr' }, 'Delete')))),
         el('tbody', { class: 'new' }, el('tr', {},
           el('td', { colspan: '2' }, el('label', { class: 'field', for: 'inv-label' }, 'Invitation for', label)),
-          el('td', { colspan: '2' }, el('label', { class: 'field', for: 'inv-guests' }, 'Everyone invited, separated by commas', names)),
+          el('td', { colspan: '3' }, el('label', { class: 'field', for: 'inv-guests' }, 'Who replies for them. They add how many are coming.', names)),
           el('td', { class: 'end' }, add))),
         body)), told);
     refresh();

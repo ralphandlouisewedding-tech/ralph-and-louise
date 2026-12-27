@@ -115,7 +115,7 @@ export default {
   },
 
   questions: [
-    { q: 'A plus-one?', a: 'Just the names on your invitation.' },
+    { q: 'A plus-one?', a: 'Yes. Add everyone coming with you when you reply.' },
     { q: 'Little ones?', a: 'Yes, bring them.' },
     { q: 'Furry ones?', a: 'Paws are welcome! We’ve prepared little treats for your furry companions. Kindly ensure they wear pet diapers throughout the event.' },
     { q: 'A change of plans?', a: 'Edit your RSVP until the deadline.' },
@@ -126,7 +126,8 @@ export default {
   invitation: { line: 'You are invited to the wedding of' },
 
   // deadline: '2028-02-27' closes replies at the end of that day, Philippine time
-  rsvp: { deadline: null, deadlineText: null, utcOffset: '+08:00', pets: true, notesPerInvite: 3 },
+  // guestsPerInvite: the most people one invitation can bring
+  rsvp: { deadline: null, deadlineText: null, utcOffset: '+08:00', pets: true, notesPerInvite: 3, guestsPerInvite: 20 },
 
   // Logos in the footer. null shows the logo without a link; put the full address between quotes to link it.
   // WhatsApp addresses look like https://wa.me/ followed by the number with its country code.
