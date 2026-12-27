@@ -6,7 +6,7 @@ import editor from './editor.js';
 import { qr, card } from './qr.js';
 
 export default function couple(root, ctx) {
-  let data, page = 'Guest list', first = true, refresh = () => {}; // refresh redraws what the server may have changed
+  let data, page = 'Guest list', refresh = () => {}; // refresh redraws what the server may have changed
   let look = '', order = 'new';                                         // the guest list: search, order,
   const sieve = { status: '', need: '', size: '' }, opened = new Set();  // filters, and the rows folded open
   let only = '', find = '', sort = 'name', down = false;                // the replies: answer, search, column
@@ -24,8 +24,6 @@ export default function couple(root, ctx) {
         try {
           await api.login(pass.value); pass.value = '';
           await load();
-          if (cfg.preview && first && !data.invites.length) { await api.samples(true); await load(); }
-          first = false;
         } catch (x) { error.textContent = x.message; }
       } }, cfg.preview ? el('p', { class: 'soft' }, 'Preview. No passcode needed yet.') : el('label', { class: 'field', for: 'passcode' }, 'Passcode', pass), error,
       el('button', { class: 'btn full' }, 'Open')), back())));
@@ -39,8 +37,8 @@ export default function couple(root, ctx) {
   const coming = i => i.rsvp.guests.filter(g => g.coming).length;
   const people = () => data.invites.flatMap(i => [...i.guests.map((name, n) => {
     const g = answer(i, name);
-    return { name, invitation: i.label, reply: g ? (g.coming ? 'Coming' : 'Can’t come') : 'Waiting', diet: g?.diet || '', pet: n ? '' : petOf(i), ...(!n && Object.fromEntries((i.rsvp?.answers || []).map(x => [x.id, x.a]))) };
-  }), ...extras(i).map(g => ({ name: g.name, invitation: i.label, reply: 'Coming', diet: g.diet, pet: '' }))]);
+    return { name, code: i.code, invitation: i.label, reply: g ? (g.coming ? 'Coming' : 'Can’t come') : 'Waiting', diet: g?.diet || '', pet: n ? '' : petOf(i), ...(!n && Object.fromEntries((i.rsvp?.answers || []).map(x => [x.id, x.a]))) };
+  }), ...extras(i).map(g => ({ name: g.name, code: i.code, invitation: i.label, reply: 'Coming', diet: g.diet, pet: '' }))]);
   // The couple's own questions, also those they removed after someone answered.
   const asked = () => [...new Map([...data.invites.flatMap(i => i.rsvp?.answers || []), ...cfg.rsvp.asks].map(x => [x.id, x.q]))];
   const KIND = { Coming: 'yes', 'Can’t come': 'no', Waiting: 'wait' };
@@ -70,7 +68,6 @@ export default function couple(root, ctx) {
       main));
     refresh = () => {};
     PAGES[page](main);
-    if (cfg.preview) main.append(el('p', { class: 'samples' }, data.samples ? 'These are sample guests.' : 'Preview.', act(data.samples ? 'Hide samples' : 'Show samples', async () => { await api.samples(!data.samples); await load(); })));
   }
 
   // ---- the guest list: one row for each invitation, with its own link
@@ -125,11 +122,11 @@ export default function couple(root, ctx) {
         i.rsvp?.answers?.length > 0 && el('dl', { class: 'said' }, i.rsvp.answers.map(x => el('div', {}, el('dt', {}, x.q), el('dd', {}, x.a))))))];
     }
 
-    const label = el('input', { id: 'inv-label', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'Santos family' });
+    const label = el('input', { id: 'inv-label', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'Family or guest name' });
     // One line for each name. The first is enough: whoever replies can add the rest of the family.
     const names = el('div', { class: 'people' });
     const nameLine = () => {
-      const n = names.children.length, input = el('input', { id: n ? null : 'inv-guests', maxlength: '80', autocomplete: 'off', placeholder: n ? 'Another name' : 'Maria Santos', 'aria-label': n ? `Name ${n + 1}` : null });
+      const n = names.children.length, input = el('input', { id: n ? null : 'inv-guests', maxlength: '80', autocomplete: 'off', placeholder: n ? 'Another name' : 'Full name', 'aria-label': n ? `Name ${n + 1}` : null });
       const row = el('div', {}, input, n > 0 && act('Remove', () => { row.remove(); more.hidden = false; more.focus(); }));
       names.append(row); more.hidden = names.children.length >= 20;
       return input;
@@ -177,16 +174,18 @@ export default function couple(root, ctx) {
   }
 
   // ---- links and QR codes
-  function copier(text, title, more) {
-    const b = act(title, async () => {
-      try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'Copy was blocked'; }
-      setTimeout(() => { b.textContent = title; }, 2000);
-    }, more);
-    return b;
+  // The link in its box, with a small button beside it that copies it.
+  function address(link) {
+    const told = el('small', { role: 'status' }), text = el('span', {}, link.replace(/^https?:\/\//, ''));
+    const b = act('', async () => {
+      try { await navigator.clipboard.writeText(link); told.textContent = 'Copied'; b.classList.add('done'); } catch { told.textContent = 'Copying was blocked. Select the link and copy it.'; getSelection().selectAllChildren(text); }
+      setTimeout(() => { told.textContent = ''; b.classList.remove('done'); }, 2200);
+    }, { class: 'copy', 'aria-label': 'Copy link', title: 'Copy link' });
+    return [el('div', { class: 'address' }, text, b), told];
   }
   function dialog(title, ...kids) {
     const from = document.activeElement;
-    const d = el('dialog', { class: 'sheet', 'aria-label': title, onclose: () => { d.remove(); if (from?.isConnected) from.focus(); }, onclick: e => { if (e.target === d) d.close(); } },
+    const d = el('dialog', { class: 'sheet', 'aria-label': title, onclose: () => { setTimeout(() => d.remove(), 320); if (from?.isConnected) from.focus(); }, onclick: e => { if (e.target === d) d.close(); } },
       el('div', {}, el('header', {}, el('h3', {}, title), act('×', () => d.close(), { class: 'close', 'aria-label': 'Close' })), kids));
     root.append(d); d.showModal();
     return d;
@@ -199,10 +198,9 @@ export default function couple(root, ctx) {
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     }, { class: 'btn' });
     const send = navigator.share && act('Share', () => navigator.share({ title: `${cfg.couple.first} & ${cfg.couple.second}`, text: `Dear ${i.label}, ${cfg.invitation.line.replace(/^You/, 'you')} ${cfg.couple.first} & ${cfg.couple.second}. Please open your invitation and reply here:`, url: link }).catch(() => {}), { class: 'btn' });
-    const d = dialog(i.label, el('div', { class: 'pass-on' }, el('div', { class: 'qr' }, qr(link, 460, `QR code for ${i.label}`)),
-      el('div', { class: 'ways' }, el('span', { class: 'pill ' + statusOf(i) }, STATUS[statusOf(i)]), el('p', {}, 'This link is only for them. Send it, or let them scan the code.'),
-        el('div', { class: 'address' }, link.replace(/^https?:\/\//, '')),
-        el('div', { class: 'row' }, copier(link, 'Copy link', { class: 'btn full' }), send, save))));
+    const d = dialog(i.label, el('div', { class: 'pass-on' }, el('div', { class: 'qr' }, el('div', {}, qr(link, 460, `QR code for ${i.label}`, cfg)), el('p', {}, 'Scan to open')),
+      el('div', { class: 'ways' }, el('span', { class: 'pill ' + statusOf(i) }, STATUS[statusOf(i)]), el('p', {}, 'Their own link. Send it, or let them scan the code.'),
+        address(link), el('div', { class: 'row' }, send, save))));
     return d;
   }
 
@@ -211,26 +209,34 @@ export default function couple(root, ctx) {
     const cols = () => [['name', 'Guest'], ['reply', 'Reply'], ['invitation', 'Invitation'], ['diet', 'Allergies or diet'], ['pet', 'Pet'], ...asked()];
     const MORE = { diet: 'With allergies or diet', pet: 'With a pet' };
     const box = el('div'), told = el('p', { class: 'soft', role: 'status' });
-    refresh = () => {
-      const COLS = cols(), all = people().map(p => Object.fromEntries(COLS.map(([k]) => [k, p[k] || '']))), q = find.trim().toLowerCase();
+    const visible = COLS => {
+      const q = find.trim().toLowerCase();
       if (!COLS.some(c => c[0] === sort)) sort = 'name';
-      const rows = all.filter(p => (!only || (MORE[only] ? p[only] : p.reply === only)) && (!q || Object.values(p).some(v => v.toLowerCase().includes(q))))
+      return people().map(p => ({ code: p.code, ...Object.fromEntries(COLS.map(([k]) => [k, p[k] || ''])) })).filter(p => (!only || (MORE[only] ? p[only] : p.reply === only)) && (!q || COLS.some(([k]) => p[k].toLowerCase().includes(q))))
         .sort((a, b) => (!a[sort] - !b[sort]) || a[sort].localeCompare(b[sort]) * (down ? -1 : 1));   // blanks always last
+    };
+    refresh = () => {
+      const COLS = cols(), rows = visible(COLS), total = people().length;
       box.replaceChildren(table('Replies', COLS.map(([k, t]) => el('th', { scope: 'col', 'aria-sort': sort === k ? (down ? 'descending' : 'ascending') : null },
         act(t, () => { down = sort === k && !down; sort = k; refresh(); box.querySelector('[aria-sort] button').focus(); }, { class: '' }))),
-      rows.map(p => COLS.map(([k]) => k === 'reply' ? reply(p.reply) : p[k])), all.length ? 'No guests match.' : 'No guests yet. Add your first invitation in the guest list.'));
-      told.textContent = `${rows.length} of ${all.length} guests`;
+      rows.map(p => COLS.map(([k]) => k === 'reply' ? reply(p.reply) : p[k])), total ? 'No guests match.' : 'No guests yet. Add your first invitation in the guest list.'));
+      told.textContent = `${rows.length} of ${total} guests`;
     };
     const search = el('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search guests', oninput: () => { find = search.value; refresh(); } });
     search.value = find;
     const pick = el('select', { 'aria-label': 'Reply', onchange: () => { only = pick.value; refresh(); } }, el('option', { value: '' }, 'All replies'), Object.keys(KIND).map(r => el('option', { value: r }, r)), Object.entries(MORE).map(([v, t]) => el('option', { value: v }, t)));
     pick.value = only;
-    const copy = act('Copy for Google Sheets', async () => {
-      const safe = v => { v = String(v).replace(/[\t\r\n]+/g, ' '); return /^[=+\-@]/.test(v) ? "'" + v : v; };
-      const COLS = cols(), tsv = [COLS.map(c => c[1]), ...people().map(p => COLS.map(([k]) => p[k] || ''))].map(r => r.map(safe).join('\t')).join('\n');
-      try { await navigator.clipboard.writeText(tsv); copy.textContent = 'Copied. Paste it in Sheets'; } catch { copy.textContent = 'Copy was blocked by the browser'; }
-    }, { class: 'btn' });
-    main.append(el('h2', {}, 'Replies'), el('div', { class: 'tools' }, search, pick, copy), panel('', box), told);
+    const wrong = el('p', { class: 'error', role: 'alert' });
+    // Exports hold what is on the screen: the search, the filter and the order too.
+    const out = kind => async e => {
+      menu.open = false; wrong.textContent = '';
+      const COLS = cols(), rows = visible(COLS);
+      try { await (await import('./export.js'))[kind]({ cfg, cols: COLS, rows, asked: asked(), invitations: new Set(rows.map(r => r.code)).size, note: `${rows.length} ${rows.length === 1 ? 'guest' : 'guests'}${only ? `, only “${pick.selectedOptions[0].text}”` : ''}${find.trim() ? `, search “${find.trim()}”` : ''}` }); }
+      catch (x) { wrong.textContent = x.message; }
+    };
+    const menu = el('details', { class: 'menu', onkeydown: e => { if (e.key === 'Escape') { menu.open = false; menu.firstChild.focus(); } }, onfocusout: e => { if (!menu.contains(e.relatedTarget)) menu.open = false; } }, el('summary', { class: 'btn' }, 'Export'),
+      el('div', {}, [['pdf', 'PDF', 'To print or send'], ['xlsx', 'Excel', 'With totals and filters'], ['csv', 'CSV', 'Plain table, no design']].map(([k, t, why]) => el('button', { type: 'button', onclick: out(k) }, el('b', {}, t), el('small', {}, why)))));
+    main.append(el('h2', {}, 'Replies'), el('div', { class: 'tools' }, search, pick, menu), wrong, panel('', box), told);
     refresh();
   }
 
@@ -242,11 +248,11 @@ export default function couple(root, ctx) {
   }
   // Opens and replies show up by themselves while the dashboard is on screen.
   async function update() {
-    if (document.hidden || root.hidden || !root.querySelector('.board') || root.querySelector('dialog')) return;
+    if (document.hidden || root.hidden || !root.querySelector('.board') || root.querySelector('dialog[open]')) return;
     try {
       const next = await api.admin(), changed = JSON.stringify(next) !== JSON.stringify(data);
       // Never redraw under someone's fingers: a focused row button keeps its place until the next round.
-      if (!changed || root.querySelector('dialog') || document.activeElement?.closest('#couple tbody')) return;
+      if (!changed || root.querySelector('dialog[open]') || document.activeElement?.closest('#couple tbody')) return;
       data = next; refresh();
     } catch (e) { if (e.status === 401) signIn(); }
   }

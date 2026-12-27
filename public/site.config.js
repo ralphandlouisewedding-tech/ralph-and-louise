@@ -134,13 +134,13 @@ export default {
     title: 'Will you come?', diet: true, dietText: 'Allergies or dietary needs', pets: true, petText: 'Will you be bringing a furry companion?', asks: [],
   },
 
-  // Logos in the footer. null shows the logo without a link; put the full address between quotes to link it.
+  // The maker's own links, as logos in the footer. The couple cannot change these. null shows the logo without a link; put the full address between quotes to link it.
   // WhatsApp addresses look like https://wa.me/ followed by the number with its country code.
   social: { facebook: null, whatsapp: null },
   credit: 'Made by Dawn - Danica Zacate',
 
-  // An excerpt with its own fade in and out. null hides the music buttons.
-  // Needs a licence from the rights holders before the site is public.
-  music: null,
-  musicCredit: null, // title, artist and licence, shown under Privacy and terms
+  // A quiet excerpt with its own fade in and out, such as 'media/song.mp3'. null hides the play button.
+  // The song needs its owners' permission. The couple confirmed theirs.
+  music: 'media/turning-page.mp3',
+  musicCredit: '“Turning Page” by Sleeping At Last.', // title and artist, shown under Privacy and terms
 };

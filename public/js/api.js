@@ -40,9 +40,6 @@ const find = code => {
   if (!inv) throw new Error('We couldn’t find that code.');
   return inv;
 };
-// The dashboard can look at made-up guests instead. They stay in memory and never mix with real replies.
-let samples = null;
-const desk = () => samples || store, keep = () => { if (!samples) save(); };
 const signedIn = () => { if (!open) throw Object.assign(new Error('Please sign in.'), { status: 401 }); };
 const left = code => cfg.rsvp.notesPerInvite - store.notes.filter(n => n.code === code).length;
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
@@ -55,7 +52,7 @@ const preview = {
   rsvp: async (code, reply) => { const i = find(code); i.rsvp = { ...structuredClone(reply), answers: answers(cfg.rsvp, reply.answers, reply.guests.some(g => g.coming)) }; i.replied_at = now(); i.opened_at ||= i.replied_at; save(); return {}; },
   content: async () => structuredClone(store.content || {}),
   saveContent: async (section, value) => { signedIn(); const v = clean[section](value); (store.content ||= {})[section] = v; save(); return { value: structuredClone(v) }; },
-  photo: id => 'data:image/jpeg;base64,' + (store.photos?.[id] || ''),
+  photo: id => { const d = store.photos?.[id] || ''; return `data:image/${d[0] === 'i' ? 'png' : 'jpeg'};base64,${d}`; },
   addPhoto: async data => { signedIn(); const id = (newCode() + newCode() + newCode()).slice(0, 16).toLowerCase(); (store.photos ||= {})[id] = data; save(); return { id }; },
   notes: async () => store.notes.filter(n => !n.hidden).map(({ id, name, text }) => ({ id, name, text })),
   addNote: async (code, { name, text }) => {
@@ -67,15 +64,14 @@ const preview = {
   },
   login: async () => { open = true; return {}; },
   logout: async () => { open = false; return {}; },
-  samples: async on => { samples = on ? structuredClone((await import('./samples.js')).default) : null; },
-  admin: async () => { signedIn(); return { ...structuredClone(desk()), samples: !!samples }; },
+  admin: async () => { signedIn(); return structuredClone(store); },
   addInvite: async ({ label, guests }) => {
-    signedIn(); samples = null;
+    signedIn();
     const code = newCode();
     store.invites.unshift({ code, label, guests, rsvp: null, created_at: now() }); save();
     return { code };
   },
-  removeInvite: async code => { signedIn(); const d = desk(); d.invites = d.invites.filter(i => i.code !== code); d.notes = d.notes.filter(n => n.code !== code); keep(); return {}; },
-  hideNote: async (id, hidden) => { signedIn(); desk().notes.find(n => n.id === id).hidden = hidden; keep(); return {}; },
+  removeInvite: async code => { signedIn(); store.invites = store.invites.filter(i => i.code !== code); store.notes = store.notes.filter(n => n.code !== code); save(); return {}; },
+  hideNote: async (id, hidden) => { signedIn(); store.notes.find(n => n.id === id).hidden = hidden; save(); return {}; },
 };
 export default cfg.preview ? preview : live;

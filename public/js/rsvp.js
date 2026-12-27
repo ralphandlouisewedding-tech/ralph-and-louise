@@ -14,11 +14,11 @@ const settle = t => 1 - (1 - t) ** 3;
 export default function rsvp(root, cfg, ctx) {
   root.dataset.ink = 'light'; root.dataset.over = 'wine';
   const title = el('h2', { class: 'words' }), canvas = el('canvas', { width: String(W), height: String(H) }), g = canvas.getContext('2d');
-  const bloom = el('img', { src: 'img/envelope/flowers.webp', alt: '', draggable: 'false', class: 'bloom' });
-  const envelope = el('button', { type: 'button', class: 'envelope', 'aria-label': 'Open the envelope', onclick: open }, canvas, bloom);
-  const hint = el('button', { type: 'button', class: 'btn', onclick: open }), letter = el('div', { class: 'letter', tabindex: '-1', hidden: true });
+  const posies = [0, 1].map(i => el('img', { alt: '', width: '560', height: '560', draggable: 'false', class: 'posy p' + i }));
+  const envelope = el('button', { type: 'button', class: 'envelope', 'aria-label': 'Open the envelope', onclick: open }, canvas);
+  const hint = el('p', { class: 'hint', 'aria-hidden': 'true' }, 'Tap to open'), letter = el('div', { class: 'letter', tabindex: '-1', hidden: true });
   const cover = el('div', { class: 'cover' }, title, envelope, hint);
-  root.append(cover, letter);
+  root.append(...posies, cover, letter);
   let invite = null, moving = false, lifted = 0, risen = 0;
 
   // ---- drawing
@@ -69,7 +69,7 @@ export default function rsvp(root, cfg, ctx) {
       const k = Math.min(1, dt * 4), still = moving || !letter.hidden;
       lean.x += ((still ? 0 : lean.tx) - lean.x) * k; lean.y += ((still ? 0 : lean.ty) - lean.y) * k;
       envelope.style.transform = `perspective(1500px) rotateY(${(lean.x * 5).toFixed(2)}deg) rotateX(${(-lean.y * 4).toFixed(2)}deg)`;
-      bloom.style.translate = `${(lean.x * 7).toFixed(1)}px ${(lean.y * 5).toFixed(1)}px`;
+      posies.forEach((p, i) => { p.style.translate = `${(lean.x * (i ? 9 : -7)).toFixed(1)}px ${(lean.y * (i ? 7 : -5)).toFixed(1)}px`; });
     });
   }
   const early = new IntersectionObserver(([e]) => {
@@ -77,6 +77,7 @@ export default function rsvp(root, cfg, ctx) {
     early.disconnect();
     for (let i = 0; i <= OPEN; i++) flap(i);
     ['back', 'card', 'front'].forEach(picture);
+    posies.forEach((p, i) => { p.src = `img/envelope/posy${i}.webp`; });
   }, { rootMargin: '150% 0px' });
   early.observe(root);
   // On first sight the flap stirs once, so it reads as something to open.
@@ -172,13 +173,12 @@ export default function rsvp(root, cfg, ctx) {
     if (!calm) envelope.animate([{ scale: 1 }, { scale: .97 }, { scale: 1 }], { duration: 380, easing: 'ease-in-out' });
     title.style.opacity = hint.style.opacity = '';
     moving = false;
-    hint.focus({ preventScroll: true });
+    envelope.focus({ preventScroll: true });
     ctx.replied?.();
   }
   function state() {
     const done = invite?.rsvp;
     title.textContent = done ? (done.guests.some(x => x.coming) ? 'See you on the lane.' : 'You’ll be missed.') : invite ? `Dear ${invite.label},` : 'You’re invited';
-    hint.textContent = 'Open the invitation';
   }
   let n = 0;
   const choose = (options, value, change, required) => {

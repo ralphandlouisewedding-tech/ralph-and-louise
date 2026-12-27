@@ -2,37 +2,41 @@
 import { el } from './util.js';
 
 const parts = cfg => {
-  const { first, second } = cfg.couple, social = Object.entries({ Facebook: cfg.social.facebook, WhatsApp: cfg.social.whatsapp }).filter(([, url]) => url);
-  const ways = social.flatMap(([name, url], i) => [i ? ' or ' : '', el('a', { href: url, target: '_blank', rel: 'noopener' }, name)]);
-  return [
-    ['Privacy', [
-      ['What we keep', 'Your name, whether you are coming, who is coming with you, any allergies, diet and pet details you give, your answers to our other questions, your guestbook notes, and when your invitation was opened and answered.'],
-      ['Why', 'Only to plan the wedding: seats, food and a place for everyone.'],
-      ['Who sees it', `${first} and ${second}, the people helping them plan, and those who look after this website. Guestbook notes can be read by everyone who opens the site.`],
-      ['Your link', 'Anyone who has your personal link can see and change your reply, so please keep it to yourself.'],
-      ['On your device', 'Your browser remembers your invitation so you can come back to it. There are no ads and no visitor tracking of ours.'],
-      ['Other services', 'The site and its records are kept with Cloudflare. The map comes from Google, which receives your internet address when it loads. After a wrong code, we keep a scrambled form of your internet address for a while to stop guessing.'],
-      ['Changes and removal', ['You can change your reply until replies close. To see, correct or remove what we keep about you, message ', ...(ways.length ? ways : [`${first} or ${second}`]), '.']],
-    ]],
-    ['Terms', [
-      ['Using this site', 'This is a private celebration. Please reply only for the people on your invitation, and keep your notes kind. We may hide or remove notes.'],
-      ['Copyright', `The photos, film, words and design belong to ${first} and ${second} or to the people who made them. Please ask before copying or posting them elsewhere.`],
-      ['Something of yours here?', 'If your work appears here without your permission, tell us and we will take it down.'],
-    ]],
-    ['Credits', [
+  const { first, second } = cfg.couple;
+  return {
+    Privacy: [
+      ['What we keep', 'Your name and reply, the people coming with you, allergies, diet and pet details, your other answers, your guestbook notes, and when you opened and answered your invitation.'],
+      ['How we use it', 'Only to plan the wedding.'],
+      ['Who sees it', `${first} and ${second}, those helping them plan, and those who look after this website. Guestbook notes can be read by everyone.`],
+      ['Your link', 'It opens your invitation without a password. Please keep it to yourself.'],
+      ['Other services', 'Cloudflare hosts the site. The map comes from Google, which sees your internet address when it loads. After a wrong code we keep a scrambled form of yours for a while, to stop guessing.'],
+      ['Change or remove it', `Edit your reply until replies close. For anything else, message ${first} or ${second}.`],
+    ],
+    Terms: [
+      ['A private celebration', 'Please reply only for the people on your invitation, and keep your notes kind. We may hide or remove notes.'],
+      ['Copyright', `The photos, film, words and design belong to ${first} and ${second} or to the people who made them. Please ask before copying or posting them.`],
+      ['Is something here yours?', 'If your work appears without your permission, tell us and we will take it down.'],
+    ],
+    Credits: [
       cfg.musicCredit && ['Music', cfg.musicCredit],
-      ['Lettering', 'Imperial Script, Belleza and Gilda Display, under the SIL Open Font License.'],
-      ['QR codes', 'qrcode-generator by Kazuhiko Arase, under the MIT License. QR Code is a registered trademark of DENSO WAVE INCORPORATED.'],
       cfg.credit && ['Website', cfg.credit],
-    ].filter(Boolean)],
-  ];
+      ['Lettering', 'Imperial Script, Belleza and Gilda Display, under the SIL Open Font License.'],
+      ['Guest list files', 'jsPDF and jsPDF-AutoTable, under the MIT License.'],
+      ['QR codes', 'qrcode-generator by Kazuhiko Arase, under the MIT License. QR Code is a registered trademark of DENSO WAVE INCORPORATED.'],
+    ].filter(Boolean),
+  };
 };
 
 export default function policy(cfg) {
-  const from = document.activeElement;
-  const d = el('dialog', { class: 'policy', 'aria-label': 'Privacy and terms', onclose: () => { d.remove(); document.documentElement.classList.remove('still'); from?.focus({ preventScroll: true }); }, onclick: e => { if (e.target === d) d.close(); } },
-    el('div', {}, el('header', {}, el('b', {}, 'Privacy and terms'), el('button', { type: 'button', 'aria-label': 'Close', onclick: () => d.close() }, '×')),
-      el('div', { class: 'read', tabindex: '0', role: 'region', 'aria-label': 'Privacy and terms' }, parts(cfg).map(([title, rows]) => el('section', {}, el('h3', {}, title), el('dl', {}, rows.map(([t, text]) => el('div', {}, el('dt', {}, t), el('dd', {}, text)))))))));
+  const from = document.activeElement, all = parts(cfg), tabs = el('nav', { 'aria-label': 'Privacy and terms' }), read = el('div', { class: 'read', tabindex: '0', role: 'region' });
+  const show = name => {
+    tabs.replaceChildren(...Object.keys(all).map(k => el('button', { type: 'button', 'aria-pressed': String(k === name), onclick: () => { show(k); tabs.querySelector('[aria-pressed=true]').focus(); } }, k)));
+    read.setAttribute('aria-label', name); read.scrollTop = 0;
+    read.replaceChildren(el('dl', {}, all[name].map(([t, text]) => el('div', {}, el('dt', {}, t), el('dd', {}, text)))));
+  };
+  const d = el('dialog', { class: 'policy', 'aria-label': 'Privacy and terms', onclose: () => { setTimeout(() => d.remove(), 320); document.documentElement.classList.remove('still'); from?.focus({ preventScroll: true }); }, onclick: e => { if (e.target === d) d.close(); } },
+    el('div', {}, el('header', {}, tabs, el('button', { type: 'button', class: 'close', 'aria-label': 'Close', onclick: () => d.close() }, '×')), read));
+  show('Privacy');
   document.body.append(d);
   document.documentElement.classList.add('still');
   d.showModal();

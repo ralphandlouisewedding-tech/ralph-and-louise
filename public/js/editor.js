@@ -8,7 +8,8 @@ import { KINDS, SLOTS, original, shown } from './content.js';
 // What is being typed stays here until it is saved, also when the couple looks at another page first.
 const drafts = {};
 const now = {
-  details: () => ({ date: cfg.date, motif: cfg.motif || '', hashtag: cfg.couple.hashtag || '', line: cfg.invitation.line || '', facebook: cfg.social.facebook || '', whatsapp: cfg.social.whatsapp || '' }),
+  details: () => ({ date: cfg.date, motif: cfg.motif || '', hashtag: cfg.couple.hashtag || '', line: cfg.invitation.line || '' }),
+  logo: () => ({ id: cfg.logoId || '' }),
   dress: () => ({ groups: cfg.dress.groups.map(g => ({ name: g.name, lines: g.lines.map(l => [...l]), fabrics: g.fabrics.map(({ name, color }) => ({ name, color })) })), avoid: cfg.dress.avoid || '' }),
   photos: () => ({ slots: Object.fromEntries(Object.keys(SLOTS).map(k => { const s = shown(cfg, k); return [k, { id: s?.id || '', at: s?.moved || '' }]; })) }),
   about: () => ({ line: cfg.about.line || '', text: cfg.about.text || '' }),
@@ -17,14 +18,20 @@ const now = {
   rsvp: () => { const { deadline, title, guestsPerInvite, diet, dietText, pets, petText, asks } = cfg.rsvp; return { deadline: deadline || '', title, guestsPerInvite, diet, dietText, pets, petText, asks: structuredClone(asks) }; },
   questions: () => ({ list: cfg.questions.map(x => ({ ...x })) }),
 };
-const TABS = [['details', 'Details'], ['about', 'Story'], ['photos', 'Photos'], ['venue', 'Place'], ['program', 'Time'], ['dress', 'Dress code'], ['rsvp', 'RSVP'], ['questions', 'Questions']];
+// The pages of the editor, in the groups the couple thinks in, each with what it changes.
+const GROUPS = [
+  ['The site', [['details', 'Details', 'The date, motif, hashtag and the opening of your invitation.'], ['logo', 'Logo', 'Shown in the menu, footer, dashboard, QR codes and exports.'], ['about', 'Story', 'The words beside your photo.'], ['photos', 'Photos', 'Every photo on the site.']]],
+  ['The day', [['venue', 'Place', 'Where guests should go, with a map.'], ['program', 'Time', 'The program, from arrival to the last dance.'], ['dress', 'Dress code', 'What guests and the entourage should wear.']]],
+  ['Your guests', [['rsvp', 'RSVP', 'What guests are asked when they reply.'], ['questions', 'Questions', 'Answers to what guests often ask.']]],
+];
+const TABS = GROUPS.flatMap(g => g[1]);
 // Questions many couples ask, ready to add.
 const READY = [
   { q: 'Your mobile number', kind: 'text', going: true }, { q: 'A song that will get you dancing', kind: 'text', going: true }, { q: 'A message for us', kind: 'long' },
   { q: 'Do you need a ride?', kind: 'yes', going: true }, { q: 'Do you need a parking space?', kind: 'yes', going: true }, { q: 'Which meal would you like?', kind: 'pick', options: ['Beef', 'Chicken', 'Fish', 'Vegetarian'], going: true },
 ];
 const newAsk = more => ({ id: Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghijklmnopqrstuvwxyz234567'[b % 32]).join(''), q: '', kind: 'text', options: [], going: false, need: false, ...structuredClone(more) });
-const SEE = { details: 'date' };
+const SEE = { details: 'date', logo: 'top' };
 let tab = 'details', n = 0;
 
 // Makes a picture small enough for a phone on mobile data, and turns it upright.
@@ -43,6 +50,31 @@ async function shrink(file) {
   } finally { URL.revokeObjectURL(url); }
 }
 
+// Turns any logo picture into one flat shape, which the site then colours to fit each place.
+async function shape(file) {
+  const url = URL.createObjectURL(file), img = new Image(), S = 720;
+  try {
+    img.src = url; await img.decode().catch(() => { throw new Error('This picture could not be opened. Please use a PNG, SVG or JPG.'); });
+    const w0 = img.naturalWidth || S, h0 = img.naturalHeight || S, k = S / Math.max(w0, h0), c = el('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    c.width = Math.max(1, Math.round(w0 * k)); c.height = Math.max(1, Math.round(h0 * k)); g.drawImage(img, 0, 0, c.width, c.height);
+    const px = g.getImageData(0, 0, c.width, c.height), d = px.data; let clear = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 128) clear++;
+    // Without a clear background, whatever differs from the corner is the logo.
+    if (clear < d.length / 4 * .02) {
+      const [r, y, b] = d; let far = 1; const off = i => Math.hypot(d[i] - r, d[i + 1] - y, d[i + 2] - b);
+      for (let i = 0; i < d.length; i += 4) far = Math.max(far, off(i));
+      for (let i = 0; i < d.length; i += 4) d[i + 3] = Math.max(0, Math.min(255, (off(i) / far - .12) * 420));
+    }
+    let [l, t, R, B] = [c.width, c.height, 0, 0];
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) { const i = (y * c.width + x) * 4; d[i] = d[i + 1] = d[i + 2] = 0; if (d[i + 3] > 40) { l = Math.min(l, x); R = Math.max(R, x); t = Math.min(t, y); B = Math.max(B, y); } }
+    if (R <= l || B <= t) throw new Error('No logo was found in this picture. Please use one on a plain or clear background.');
+    g.putImageData(px, 0, 0);
+    const out = el('canvas'), q = out.getContext('2d'), m = Math.min(S / (R - l + 1), S / (B - t + 1)); out.width = out.height = S;
+    const w = (R - l + 1) * m, h = (B - t + 1) * m; q.drawImage(c, l, t, R - l + 1, B - t + 1, (S - w) / 2, (S - h) / 2, w, h);
+    return out.toDataURL('image/png').split(',')[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+
 export default function editor(main, ctx, act, fail) {
   const tabs = el('div', { class: 'parts', role: 'group', 'aria-label': 'Part of the site' }), box = el('div', { class: 'panel edit' });
   main.append(el('h2', {}, 'Site content'), el('div', { class: 'content' }, tabs, box));
@@ -51,8 +83,9 @@ export default function editor(main, ctx, act, fail) {
   function show(focus) {
     const key = tab, draft = drafts[key] ||= now[key](), told = el('p', { class: 'soft', role: 'status' }), error = el('p', { class: 'error', role: 'alert' });
     const save = el('button', { class: 'btn full' }, 'Save');
+    const [, title, about] = TABS.find(t => t[0] === key), undo = act('Undo changes', () => { delete drafts[key]; show(); }, { class: 'btn' }), foot = el('div', { class: 'foot' }, told, undo, save);
     const changed = () => JSON.stringify(draft) !== JSON.stringify(now[key]());
-    const touch = () => { save.disabled = !changed(); told.textContent = changed() ? 'Not saved yet.' : ''; error.textContent = ''; };
+    const touch = () => { const on = changed(); save.disabled = !on; told.textContent = on ? 'Not saved yet.' : ''; error.textContent = ''; foot.classList.toggle('on', on); tabs.querySelector('[aria-pressed=true]')?.classList.toggle('unsaved', on); };
 
     // A label with its box, tied to one value of the draft.
     function field(of, name, label, { hint, tag = 'input', kids = [], ...props } = {}) {
@@ -121,11 +154,27 @@ export default function editor(main, ctx, act, fail) {
       return el('div', { class: 'shot' }, el('b', {}, SLOTS[k]), frame, el('div', { class: 'acts' }, change, back), file, note);
     }
 
+    // The logo on the two grounds the site uses, and a button to change it.
+    function emblem() {
+      const looks = ['dark', 'light'].map(k => el('span', { class: 'emblem ' + k, role: 'img', 'aria-label': `Logo on a ${k} background` })), note = el('small', { role: 'status' });
+      const draw = () => { const url = draft.id ? new URL(api.photo(draft.id), document.baseURI) : ''; looks.forEach(n => { if (url) n.style.setProperty('--logo', `url("${url}")`); else n.style.setProperty('--logo', `url("${new URL('img/monogram.svg', document.baseURI)}")`); }); back.hidden = !draft.id; };
+      const file = el('input', { type: 'file', accept: 'image/png,image/svg+xml,image/jpeg,image/webp', hidden: true, onchange: async () => {
+        const chosen = file.files[0]; file.value = '';
+        if (!chosen) return;
+        change.disabled = true; note.textContent = 'Adding the logo…'; error.textContent = '';
+        try { draft.id = (await api.addPhoto(await shape(chosen))).id; note.textContent = ''; draw(); touch(); } catch (x) { note.textContent = ''; fail(error, x); } finally { change.disabled = false; }
+      } });
+      const change = act('Change logo', () => file.click(), { class: 'btn' }), back = act('Use the original', () => { draft.id = ''; draw(); touch(); }, { class: 'btn' });
+      draw();
+      return el('div', { class: 'logos' }, el('div', { class: 'looks' }, looks), el('div', { class: 'acts' }, change, back), file, note,
+        el('small', {}, 'Use a PNG with a clear background if you have one. The site gives the logo its color. The wax seal and envelope keep the original.'));
+    }
+
     const FORMS = {
       details: () => [
         field(draft, 'date', 'Wedding date', { type: 'date', required: true }), field(draft, 'motif', 'Motif', { maxlength: '120', hint: 'The line under the date.' }),
-        field(draft, 'hashtag', 'Hashtag', { maxlength: '60' }), field(draft, 'line', 'First line of the invitation', { maxlength: '160' }),
-        field(draft, 'facebook', 'Facebook link', { maxlength: '300', placeholder: 'https://' }), field(draft, 'whatsapp', 'WhatsApp number or link', { maxlength: '300', placeholder: '0917 123 4567', hint: 'Everyone who opens the site can see this number.' })],
+        field(draft, 'hashtag', 'Hashtag', { maxlength: '60' }), field(draft, 'line', 'First line of the invitation', { maxlength: '160' })],
+      logo: () => [emblem()],
       photos: () => [el('p', { class: 'soft' }, 'Press the part of a photo that must always show, such as your faces. Phones and wide screens crop it differently.'),
         el('div', { class: 'shots' }, Object.keys(SLOTS).filter(k => shown(cfg, k)).map(photo))],
       dress: () => [...draft.groups.map(g => el('fieldset', {}, el('legend', {}, g.name), field(g, 'name', 'Group', { maxlength: '60' }),
@@ -168,9 +217,11 @@ export default function editor(main, ctx, act, fail) {
         // Anything typed while it was saving stays.
         if (JSON.stringify(draft) === sent) { delete drafts[key]; if (form.isConnected) show().textContent = 'Saved. Guests see it now.'; } else touch();
       } catch (x) { save.disabled = false; fail(error, x); }
-    } }, el('h3', {}, TABS.find(t => t[0] === key)[1]), el('div', { class: 'fields f-' + key }, FORMS[key]()), error, el('div', { class: 'foot' }, told, el('a', { class: 'btn', href: '#' + (SEE[key] || key) }, 'See it on the site'), save));
+    } }, el('header', {}, el('div', {}, el('h3', {}, title), el('p', {}, about)), el('a', { class: 'btn small', href: '#' + (SEE[key] || key) }, 'See it on the site')),
+      el('div', { class: 'fields f-' + key }, FORMS[key]()), error, foot);
     box.replaceChildren(form);
-    tabs.replaceChildren(...TABS.map(([k, t]) => act(t, () => { tab = k; show(true); if (scrollY > main.offsetTop) scrollTo(0, main.offsetTop); }, { class: '', 'aria-pressed': String(k === tab) })));
+    tabs.replaceChildren(...GROUPS.map(([name, list]) => el('div', { role: 'group', 'aria-label': name }, el('small', {}, name),
+      list.map(([k, t]) => act(t, () => { tab = k; show(true); if (scrollY > main.offsetTop) scrollTo({ top: main.offsetTop, behavior: 'smooth' }); }, { class: drafts[k] && JSON.stringify(drafts[k]) !== JSON.stringify(now[k]()) ? 'unsaved' : '', 'aria-pressed': String(k === tab) })))));
     if (focus) tabs.querySelector('[aria-pressed=true]').focus();
     touch();
     return told;

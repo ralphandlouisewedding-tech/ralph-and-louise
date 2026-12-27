@@ -3,10 +3,11 @@
 import { el } from './util.js';
 
 const load = src => { const img = new Image(); img.src = src; return img; };
-const mark = load('img/monogram.svg'), lace = load('img/lace.svg');
-export const ready = Promise.all([mark, lace].map(i => i.decode().catch(() => {})));
+const lace = load('img/lace.svg'), marks = {};
+const markOf = cfg => marks[cfg.logo || ''] ||= load(cfg.logo || 'img/monogram.svg');
 
-export function qr(link, size, label) {
+export function qr(link, size, label, cfg) {
+  const mark = markOf(cfg);
   const q = self.qrcode(0, 'H'); q.addData(link); q.make();
   const m = q.getModuleCount(), quiet = 3, c = el('canvas', { role: 'img', 'aria-label': label }), g = c.getContext('2d');
   const s = Math.max(4, Math.round(size / (m + quiet * 2)));
@@ -36,7 +37,7 @@ export function qr(link, size, label) {
 }
 
 export async function card(link, label, cfg) {
-  await Promise.all([document.fonts.load('60px "Imperial Script"'), document.fonts.load('40px Belleza'), document.fonts.load('30px "Gilda Display"'), ready]);
+  await Promise.all([document.fonts.load('60px "Imperial Script"'), document.fonts.load('40px Belleza'), document.fonts.load('30px "Gilda Display"'), ...[markOf(cfg), lace].map(i => i.decode().catch(() => {}))]);
   const W = 1080, H = 1440, c = el('canvas', { width: String(W), height: String(H) }), g = c.getContext('2d');
   const text = (t, [size, face], y, max = 860) => { let s = size; do g.font = `${s}px ${face}`; while (g.measureText(t).width > max && (s -= 2) > 20); g.fillText(t, W / 2, y); };
   g.fillStyle = '#4f0c16'; g.fillRect(0, 0, W, H);
@@ -45,7 +46,7 @@ export async function card(link, label, cfg) {
   g.textAlign = 'center';
   text(`${cfg.couple.first} & ${cfg.couple.second}`, [150, '"Imperial Script"'], 190);
   text(cfg.dateText, [44, 'Belleza'], 272);
-  const code = qr(link, 640, '');
+  const code = qr(link, 640, '', cfg);
   g.fillStyle = '#fffdf8'; g.strokeStyle = 'rgba(79,12,22,.28)'; g.lineWidth = 2;
   g.beginPath(); g.roundRect(W / 2 - 345, 452, 690, 690, 26); g.fill(); g.stroke();
   g.drawImage(code, W / 2 - 325, 472, 650, 650);

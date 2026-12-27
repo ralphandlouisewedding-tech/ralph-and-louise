@@ -31,6 +31,7 @@ const ctx = {
   // Takes in what the couple wrote and redraws only the parts it touches.
   content(saved) {
     apply(cfg, saved, api.photo);
+    if (saved.logo) { const root = document.documentElement.style; if (cfg.logo) root.setProperty('--logo', `url("${new URL(cfg.logo, document.baseURI)}")`); else root.removeProperty('--logo'); }
     new Set(Object.keys(saved).flatMap(k => SHOWS[k] || [])).forEach(paint);
     if (saved.details) { site.querySelector('#film .names p').textContent = cfg.couple.hashtag; site.querySelector('footer').replaceWith(footer(cfg, labels)); }
   },
@@ -78,8 +79,8 @@ const setMenu = on => { menu.hidden = !on; toggle.setAttribute('aria-expanded', 
 toggle.addEventListener('click', () => { setMenu(menu.hidden); if (!menu.hidden) menu.firstChild.focus(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); toggle.focus(); } });
 
-// While the song plays, the bar offers a way to stop it from anywhere on the page.
-if (ctx.music) toggle.before(ctx.music.button('', 'Music off', true));
+// The song can be started and stopped from anywhere on the page.
+if (ctx.music) toggle.before(ctx.music.button);
 
 // The bar's ink follows whichever section is behind it.
 const bar = document.querySelector('.bar');
@@ -91,14 +92,14 @@ const reink = () => {
 onFrame(document.body, reink);
 
 const enter = couple(room, ctx);
-function route() {
+function route(first) {
   const id = location.hash.slice(1), inside = id === 'couple';
   if (room.hidden === inside) { // moving between the site and the private room
     room.hidden = !inside; site.hidden = inside; document.querySelector('.bar').hidden = inside;
     if (inside) { enter(); scrollTo(0, 0); }
   }
   setMenu(false);
-  if (!inside && id) (id === 'top' ? site : document.getElementById(id))?.scrollIntoView({ behavior: 'auto' });
+  if (!inside && id) (id === 'top' ? site : document.getElementById(id))?.scrollIntoView({ behavior: calm || first === true ? 'auto' : 'smooth' });
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#"]');
@@ -116,5 +117,5 @@ try { saved = localStorage.getItem('invite'); } catch { /* fine without */ }
 const code = linked || saved;
 if (code) ctx.open(code).catch(e => console.info(e.message));
 if (calm) document.documentElement.classList.add('calm');
-route();
+route(true);
 settle(site);

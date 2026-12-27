@@ -141,7 +141,8 @@ const routes = {
     await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2').bind('content.' + body.section, JSON.stringify(value)).run();
     // Pictures nobody uses any more make room. Fresh ones may still be waiting for Save.
     if (body.section === 'photos') {
-      const used = Object.values(value.slots).map(s => s.id);
+      const logo = await env.DB.prepare("SELECT value FROM settings WHERE key = 'content.logo'").first();
+      const used = [...Object.values(value.slots).map(s => s.id), logo ? JSON.parse(logo.value).id : ''];
       await env.DB.prepare(`DELETE FROM photos WHERE created_at < datetime('now', '-1 day') AND id NOT IN (${used.map(() => '?').join()})`).bind(...used).run();
     }
     return json({ value });
@@ -149,7 +150,7 @@ const routes = {
   // The couple's own pictures, made small by the browser before they are sent.
   async 'POST admin/photo'({ request, env, body }) {
     await signedIn(request, env);
-    if (typeof body.data !== 'string' || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(body.data)) throw new Stop(400, 'Please use a JPG or PNG picture.');
+    if (typeof body.data !== 'string' || !/^(\/9j\/|iVBORw0KGgo)[A-Za-z0-9+/]+={0,2}$/.test(body.data)) throw new Stop(400, 'Please use a JPG or PNG picture.');
     if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM photos').first()).n >= 60) throw new Stop(403, 'Too many pictures for today. Please try again tomorrow.');
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => 'abcdefghijklmnopqrstuvwxyz234567'[b % 32]).join('');
     await env.DB.prepare('INSERT INTO photos (id, data) VALUES (?, ?)').bind(id, body.data).run();
@@ -160,7 +161,7 @@ const routes = {
     if (!row) throw new Stop(404, 'Not found.');
     const raw = atob(row.data), bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    return new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
+    return new Response(bytes, { headers: { 'content-type': row.data[0] === 'i' ? 'image/png' : 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
   },
   async 'GET notes'({ env }) {
     const { results } = await env.DB.prepare('SELECT id, name, text FROM notes WHERE hidden = 0 ORDER BY id').all();
