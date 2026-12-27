@@ -15,6 +15,7 @@ import couple from './couple.js';
 import music from './music.js';
 import footer from './footer.js';
 import { settle } from './picture.js';
+import { apply } from './content.js';
 
 const sections = { film, about, photos, date, program, venue, dress, questions, rsvp, guestbook };
 const labels = { about: 'Our story', photos: 'Photographs', date: 'The date', program: 'The day', venue: 'Venue', dress: 'What to wear', questions: 'Good to know', rsvp: 'RSVP' };
@@ -25,6 +26,7 @@ let invite = null;
 const listeners = [];
 const ctx = {
   music: music(cfg),
+  content(saved) { apply(cfg, saved); ['about', 'program', 'venue', 'questions'].forEach(paint); },
   onInvite(fn) { listeners.push(fn); fn(invite); },
   async open(code) {
     invite = await api.invite(String(code).trim().toUpperCase());
@@ -48,11 +50,19 @@ function seen(code) {
 }
 
 const site = document.getElementById('site'), room = document.getElementById('couple');
-for (const name of cfg.sections) {
-  const node = el('section', { id: name, class: 's-' + name + (name === 'film' ? '' : ' page') });
-  site.append(node);
+function paint(name) {
+  const node = document.getElementById(name);
+  if (!node) return;
+  node.replaceChildren();
   try { sections[name](node, cfg, ctx); } catch (e) { console.error(name, e); }
 }
+apply(cfg);
+for (const name of cfg.sections) {
+  site.append(el('section', { id: name, class: 's-' + name + (name === 'film' ? '' : ' page') }));
+  paint(name);
+}
+// What the couple wrote takes its place below the opening film as soon as it arrives.
+api.content().then(saved => { if (Object.keys(saved).length) { ctx.content(saved); settle(site); } }).catch(e => console.info(e.message));
 site.append(footer(cfg, labels));
 
 const menu = document.getElementById('menu'), toggle = document.getElementById('toggle');

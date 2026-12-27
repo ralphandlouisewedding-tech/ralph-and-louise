@@ -1,6 +1,7 @@
 // Private storage for replies and notes. Runs on Cloudflare Pages with a D1 database.
 // The one secret, set in Cloudflare and never in code: COUPLE_PASSCODE
 import cfg from '../../public/site.config.js';
+import { clean } from '../../public/js/content.js';
 
 const enc = new TextEncoder();
 const DAY = 86400;
@@ -80,13 +81,18 @@ async function findInvite(request, env, raw) {
   }
   return { ...row, guests: JSON.parse(row.guests), rsvp: row.rsvp ? JSON.parse(row.rsvp) : null };
 }
-const closed = () => !!cfg.rsvp.deadline && Date.now() > Date.parse(`${cfg.rsvp.deadline}T23:59:59${cfg.rsvp.utcOffset}`);
+// The last day to reply: the couple's own, or the one in the config until they set it.
+async function closed(env) {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'content.rsvp'").first();
+  const day = row ? JSON.parse(row.value).deadline : cfg.rsvp.deadline;
+  return !!day && Date.now() > Date.parse(`${day}T23:59:59${cfg.rsvp.utcOffset}`);
+}
 const notesLeft = async (env, code) => cfg.rsvp.notesPerInvite - (await env.DB.prepare('SELECT COUNT(*) AS n FROM notes WHERE code = ?').bind(code).first()).n;
 
 const routes = {
   async 'GET invite'({ request, env, url }) {
     const i = await findInvite(request, env, url.searchParams.get('code'));
-    return json({ code: i.code, label: i.label, guests: i.guests, rsvp: i.rsvp, closed: closed(), notesLeft: await notesLeft(env, i.code) });
+    return json({ code: i.code, label: i.label, guests: i.guests, rsvp: i.rsvp, closed: await closed(env), notesLeft: await notesLeft(env, i.code) });
   },
   // Sent by the page itself once someone is really looking at it, so link previews in chat apps don't count.
   async 'POST opened'({ request, env, body }) {
@@ -98,7 +104,7 @@ const routes = {
   },
   async 'POST rsvp'({ request, env, body }) {
     const i = await findInvite(request, env, body.code);
-    if (closed()) throw new Stop(403, 'Replies are now closed.');
+    if (await closed(env)) throw new Stop(403, 'Replies are now closed.');
     // Everyone named on the invitation answers. Whoever comes along with them is added below.
     const guests = i.guests.map(name => {
       const g = Array.isArray(body.guests) && body.guests.find(x => x?.name === name);
@@ -116,6 +122,19 @@ const routes = {
     }
     await env.DB.prepare('UPDATE invites SET rsvp = ?, replied_at = CURRENT_TIMESTAMP, opened_at = COALESCE(opened_at, CURRENT_TIMESTAMP) WHERE code = ?').bind(JSON.stringify({ guests, pet }), i.code).run();
     return json({ ok: true });
+  },
+  // What the couple changed on the site. Only keys that start with content. ever leave the settings table.
+  async 'GET content'({ env }) {
+    const { results } = await env.DB.prepare("SELECT key, value FROM settings WHERE key LIKE 'content.%'").all();
+    return json({ content: Object.fromEntries(results.map(r => [r.key.slice(8), JSON.parse(r.value)])) });
+  },
+  async 'POST admin/content'({ request, env, body }) {
+    await signedIn(request, env);
+    if (!Object.hasOwn(clean, body.section) || !body.value || typeof body.value !== 'object') throw new Stop(400, 'Not accepted.');
+    let value;
+    try { value = clean[body.section](body.value); } catch (e) { throw new Stop(400, e.message); }
+    await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2').bind('content.' + body.section, JSON.stringify(value)).run();
+    return json({ value });
   },
   async 'GET notes'({ env }) {
     const { results } = await env.DB.prepare('SELECT id, name, text FROM notes WHERE hidden = 0 ORDER BY id').all();

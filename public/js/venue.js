@@ -9,6 +9,7 @@ export default function venue(root, cfg) {
   const photo = picture(cfg.venue), img = photo.firstChild;
   root.append(photo, el('div', { class: 'grid' }, el('h2', { class: 'words' }, cfg.venue.title), place('Ceremony', cfg.venue.ceremony), place('Reception', cfg.venue.reception)));
   if (!calm) onFrame(photo, () => {
+    if (!photo.isConnected) return;
     const r = photo.getBoundingClientRect();
     img.style.transform = `translateY(${-clamp((innerHeight - r.top) / (innerHeight + r.height)) * 13.7}%)`;
   });

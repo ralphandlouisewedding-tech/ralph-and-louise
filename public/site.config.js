@@ -1,5 +1,6 @@
 // Everything that changes from one couple to the next lives in this file.
 // Anything still unknown stays null: the site shows "To follow" or hides that part.
+// The couple can change the story, places, times, last day to reply and questions in their dashboard. What they save there wins over this file.
 export default {
   // true  = replies stay in this browser, for showing the design
   // false = replies go to the private database (see README.md)
@@ -58,14 +59,14 @@ export default {
     ],
   },
 
-  // time: '3:00 PM' when known
+  // time: '15:00' when known. at: whose address shows the same time
   program: {
     title: 'The day',
     moments: [
       { title: 'Arrive', time: null },
-      { title: 'Ceremony', time: null },
+      { title: 'Ceremony', time: null, at: 'ceremony' },
       { title: 'Photographs', time: null },
-      { title: 'Reception', time: null },
+      { title: 'Reception', time: null, at: 'reception' },
       { title: 'Dancing', time: null },
     ],
   },
@@ -74,8 +75,8 @@ export default {
     title: 'Where',
     photo: 'img/photos/knee.webp',
     alt: 'Ralph on one knee, holding Louise’s hands',
-    ceremony: { name: null, address: null, time: null, map: null },
-    reception: { name: null, address: null, time: null, map: null },
+    ceremony: { name: null, address: null, map: null },
+    reception: { name: null, address: null, map: null },
   },
 
   dress: {
@@ -127,7 +128,7 @@ export default {
 
   // deadline: '2028-02-27' closes replies at the end of that day, Philippine time
   // guestsPerInvite: the most people one invitation can bring
-  rsvp: { deadline: null, deadlineText: null, utcOffset: '+08:00', pets: true, notesPerInvite: 3, guestsPerInvite: 20 },
+  rsvp: { deadline: null, utcOffset: '+08:00', pets: true, notesPerInvite: 3, guestsPerInvite: 20 },
 
   // Logos in the footer. null shows the logo without a link; put the full address between quotes to link it.
   // WhatsApp addresses look like https://wa.me/ followed by the number with its country code.

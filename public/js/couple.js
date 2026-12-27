@@ -2,6 +2,7 @@
 import { el } from './util.js';
 import cfg from '../site.config.js';
 import api from './api.js';
+import editor from './editor.js';
 
 export default function couple(root, ctx) {
   let data, page = 'Guest list', first = true, refresh = () => {}; // refresh redraws what the server may have changed
@@ -55,7 +56,7 @@ export default function couple(root, ctx) {
   const go = to => { page = to; render(); scrollTo(0, 0); root.querySelector('.rail [aria-current]').focus({ preventScroll: true }); };
   const act = (text, onclick, more) => el('button', { type: 'button', onclick, ...more }, text);
 
-  const PAGES = { 'Guest list': list, Replies: replies, Guestbook: notes };
+  const PAGES = { 'Guest list': list, Replies: replies, Guestbook: notes, 'Site content': main => editor(main, ctx, act, fail) };
   function render() {
     const main = el('div', { class: 'desk' });
     root.replaceChildren(el('div', { class: 'board' },
