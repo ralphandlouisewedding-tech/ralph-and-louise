@@ -2,6 +2,8 @@
 
 Wedding website with RSVP, a guestbook and a private dashboard for the couple. Every push to `main` updates the site.
 
+Live site: https://ralph-and-louise.pages.dev
+
 ## Cloudflare Pages settings
 | Setting | Value |
 |---|---|
