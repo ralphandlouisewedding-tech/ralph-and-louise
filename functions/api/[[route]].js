@@ -34,6 +34,8 @@ async function setUp(DB) {
     await DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('session', ?)").bind(made).run();
     row = await saved();
   }
+  // Kept apart from the tables above, so a database that is already in use gets it too.
+  await DB.prepare('CREATE TABLE IF NOT EXISTS photos (id TEXT PRIMARY KEY, data TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)').run();
   // Databases made before links were tracked get the column once; the entries stay as they are.
   await DB.prepare('SELECT opened_at FROM invites LIMIT 1').first().catch(() => DB.prepare('ALTER TABLE invites ADD COLUMN opened_at TEXT').run().catch(() => {}));
   return row.value;
@@ -134,7 +136,28 @@ const routes = {
     let value;
     try { value = clean[body.section](body.value); } catch (e) { throw new Stop(400, e.message); }
     await env.DB.prepare('INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2').bind('content.' + body.section, JSON.stringify(value)).run();
+    // Pictures nobody uses any more make room. Fresh ones may still be waiting for Save.
+    if (body.section === 'photos') {
+      const used = Object.values(value.slots).map(s => s.id);
+      await env.DB.prepare(`DELETE FROM photos WHERE created_at < datetime('now', '-1 day') AND id NOT IN (${used.map(() => '?').join()})`).bind(...used).run();
+    }
     return json({ value });
+  },
+  // The couple's own pictures, made small by the browser before they are sent.
+  async 'POST admin/photo'({ request, env, body }) {
+    await signedIn(request, env);
+    if (typeof body.data !== 'string' || !/^\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(body.data)) throw new Stop(400, 'Please use a JPG or PNG picture.');
+    if ((await env.DB.prepare('SELECT COUNT(*) AS n FROM photos').first()).n >= 60) throw new Stop(403, 'Too many pictures for today. Please try again tomorrow.');
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => 'abcdefghijklmnopqrstuvwxyz234567'[b % 32]).join('');
+    await env.DB.prepare('INSERT INTO photos (id, data) VALUES (?, ?)').bind(id, body.data).run();
+    return json({ id });
+  },
+  async 'GET photo'({ env, url }) {
+    const row = await env.DB.prepare('SELECT data FROM photos WHERE id = ?').bind(str(url.searchParams.get('id'), 16)).first();
+    if (!row) throw new Stop(404, 'Not found.');
+    const raw = atob(row.data), bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return new Response(bytes, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' } });
   },
   async 'GET notes'({ env }) {
     const { results } = await env.DB.prepare('SELECT id, name, text FROM notes WHERE hidden = 0 ORDER BY id').all();
@@ -200,7 +223,7 @@ export async function onRequest({ request, env: bindings, params }) {
     if (request.method !== 'GET') {
       if (!(request.headers.get('content-type') || '').startsWith('application/json')) throw new Stop(415, 'Not accepted.');
       const text = await request.text();
-      if (text.length > 20000) throw new Stop(413, 'That is too long.');
+      if (text.length > (params.route?.at?.(-1) === 'photo' ? 1500000 : 40000)) throw new Stop(413, 'That is too long.');
       try { body = JSON.parse(text); } catch { throw new Stop(400, 'Not accepted.'); }
       if (!body || typeof body !== 'object') throw new Stop(400, 'Not accepted.');
     }

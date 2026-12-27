@@ -8,6 +8,7 @@ export default function footer(cfg, labels) {
     try { await navigator.clipboard.writeText(cfg.couple.hashtag); told.textContent = 'Copied'; } catch { told.textContent = ''; }
     setTimeout(() => { told.textContent = ''; }, 1800);
   } }, cfg.couple.hashtag.replace(/([a-z])([A-Z])/g, '$1\u200b$2'));
+  tag.hidden = !cfg.couple.hashtag;
   return el('footer', { 'data-ink': 'light', 'data-over': 'burgundy' }, el('div', { class: 'lace', 'aria-hidden': 'true' }),
     el('a', { href: '#top', class: 'mono', 'aria-label': 'Back to the top' }), tag, told,
     el('div', { class: 'ends' },

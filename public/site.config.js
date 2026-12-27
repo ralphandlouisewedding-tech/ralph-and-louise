@@ -1,6 +1,6 @@
 // Everything that changes from one couple to the next lives in this file.
 // Anything still unknown stays null: the site shows "To follow" or hides that part.
-// The couple can change the story, places, times, last day to reply and questions in their dashboard. What they save there wins over this file.
+// The couple can change most of this in their dashboard, under Site content. What they save there wins over this file.
 export default {
   // true  = replies stay in this browser, for showing the design
   // false = replies go to the private database (see README.md)

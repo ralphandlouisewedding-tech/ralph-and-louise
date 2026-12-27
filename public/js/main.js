@@ -21,12 +21,19 @@ const sections = { film, about, photos, date, program, venue, dress, questions, 
 const labels = { about: 'Our story', photos: 'Photographs', date: 'The date', program: 'The day', venue: 'Venue', dress: 'What to wear', questions: 'Good to know', rsvp: 'RSVP' };
 for (const [k, v] of Object.entries(cfg.theme)) document.documentElement.style.setProperty('--' + k, v);
 
+const SHOWS = { details: ['date'], about: ['about'], venue: ['venue'], program: ['program', 'venue'], dress: ['dress'], photos: ['about', 'photos', 'venue'], questions: ['questions'] };
+
 // The invitation a guest opened, shared by every section that needs it.
 let invite = null;
 const listeners = [];
 const ctx = {
   music: music(cfg),
-  content(saved) { apply(cfg, saved); ['about', 'program', 'venue', 'questions'].forEach(paint); },
+  // Takes in what the couple wrote and redraws only the parts it touches.
+  content(saved) {
+    apply(cfg, saved, api.photo);
+    new Set(Object.keys(saved).flatMap(k => SHOWS[k] || [])).forEach(paint);
+    if (saved.details) { site.querySelector('#film .names p').textContent = cfg.couple.hashtag; site.querySelector('footer').replaceWith(footer(cfg, labels)); }
+  },
   onInvite(fn) { listeners.push(fn); fn(invite); },
   async open(code) {
     invite = await api.invite(String(code).trim().toUpperCase());

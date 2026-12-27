@@ -18,6 +18,8 @@ const live = {
   rsvp: (code, reply) => call('rsvp', 'POST', { code, ...reply }),
   content: () => call('content').then(r => r.content),
   saveContent: (section, value) => call('admin/content', 'POST', { section, value }),
+  photo: id => '/api/photo?id=' + id,
+  addPhoto: data => call('admin/photo', 'POST', { data }),
   notes: () => call('notes').then(r => r.notes),
   addNote: (code, note) => call('notes', 'POST', { code, ...note }),
   login: passcode => call('login', 'POST', { passcode }),
@@ -53,6 +55,8 @@ const preview = {
   rsvp: async (code, reply) => { const i = find(code); i.rsvp = structuredClone(reply); i.replied_at = now(); i.opened_at ||= i.replied_at; save(); return {}; },
   content: async () => structuredClone(store.content || {}),
   saveContent: async (section, value) => { signedIn(); const v = clean[section](value); (store.content ||= {})[section] = v; save(); return { value: structuredClone(v) }; },
+  photo: id => 'data:image/jpeg;base64,' + (store.photos?.[id] || ''),
+  addPhoto: async data => { signedIn(); const id = (newCode() + newCode()).slice(0, 16).toLowerCase(); (store.photos ||= {})[id] = data; save(); return { id }; },
   notes: async () => store.notes.filter(n => !n.hidden).map(({ id, name, text }) => ({ id, name, text })),
   addNote: async (code, { name, text }) => {
     const c = find(code).code;

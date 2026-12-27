@@ -258,8 +258,12 @@ thead button{min-height:34px;display:inline-flex;align-items:center;gap:8px}thea
 .edit .field input:is([type=date],[type=time]){width:auto;min-width:160px;justify-self:start}.edit small{font-size:13px;color:color-mix(in srgb,var(--ink) 76%,var(--ivory))}
 .edit fieldset{gap:12px;padding-top:14px}.edit fieldset:first-child{border:0;padding-top:0}.edit legend{font:600 16px/1.4 var(--read)}.edit legend+*{clear:both}
 .look:empty{display:none}.look .map{height:220px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:22px 18px;align-items:start}.shot{display:grid;gap:6px;justify-items:start}.shot b,.colors>b{font-weight:600;font-size:14px}.shot .acts{flex-wrap:wrap;justify-content:flex-start;gap:0 14px}.shot .acts button{font-size:14px}
+.whole{position:relative;display:block;cursor:crosshair;border:1px solid var(--line)}.whole img{max-height:240px}.whole i{position:absolute;width:22px;height:22px;margin:-11px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--burgundy),inset 0 0 0 1.5px var(--burgundy);pointer-events:none}
+.colors{display:grid;gap:8px;width:100%}.color{display:grid;grid-template-columns:64px 1fr;gap:12px}.color label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.edit .field input[type=color]{padding:3px;width:64px;height:38px;cursor:pointer}
 .lines{list-style:none;margin:0;padding:0;display:grid}.lines li{display:grid;grid-template-columns:1fr 136px;gap:6px 16px;padding:12px 0;border-top:1px solid var(--line)}.lines li:first-child{border:0;padding-top:0}.lines .acts{align-self:start;padding-top:22px}
 .moment{display:grid;grid-template-columns:1fr 160px;gap:12px}.ask{display:grid;gap:8px}.more{justify-self:start;min-height:34px;text-decoration:underline;text-underline-offset:.25em;text-decoration-thickness:1px}
+.colors .lines li{padding:4px 0;border:0}.colors .lines .acts{padding-top:2px}
 .fresh>*{animation:fresh 3.5s ease-out}@keyframes fresh{from,40%{background:color-mix(in srgb,var(--sage) 55%,#fdfaf2)}}
 .sheet{overflow:auto}.sheet::backdrop{background:rgba(43,5,9,.72)}
 .sheet>div{width:min(92vw,390px);padding:28px 26px 16px;background:#f1e9db;color:var(--wine);display:grid;gap:12px;justify-items:center;text-align:center;overflow-wrap:anywhere}

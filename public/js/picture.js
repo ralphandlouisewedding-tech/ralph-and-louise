@@ -1,5 +1,5 @@
 import { el, calm } from './util.js';
-export const picture = (item, props = {}) => el('div', { class: 'photo', ...props }, el('img', { src: item.photo, alt: item.alt || item.title || '', draggable: 'false' }));
+export const picture = (item, props = {}) => el('div', { class: 'photo', ...props }, el('img', { src: item.photo, alt: item.alt || item.title || '', draggable: 'false', style: item.at && `object-position:${item.at}` }));
 
 // Pictures settle and words rise once, as they first come into view.
 const seen = new IntersectionObserver(list => {
