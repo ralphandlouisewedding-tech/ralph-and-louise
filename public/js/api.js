@@ -1,7 +1,7 @@
 // The one place the site talks to storage.
 // preview: keeps everything in this browser. live: calls /api, backed by the private database.
 import cfg from '../site.config.js';
-import { clean } from './content.js';
+import { clean, answers } from './content.js';
 
 async function call(path, method = 'GET', body) {
   let res;
@@ -52,7 +52,7 @@ const preview = {
   introduce: async names => { const code = newCode(); store.invites.push({ code, label: names[0], guests: names, rsvp: null, created_at: now() }); save(); return { code }; },
   invite: async code => { const i = find(code); return { ...structuredClone(i), notesLeft: left(i.code), closed: !!cfg.rsvp.deadline && Date.now() > Date.parse(`${cfg.rsvp.deadline}T23:59:59${cfg.rsvp.utcOffset}`) }; },
   opened: async code => { find(code).opened_at ||= now(); save(); return {}; },
-  rsvp: async (code, reply) => { const i = find(code); i.rsvp = structuredClone(reply); i.replied_at = now(); i.opened_at ||= i.replied_at; save(); return {}; },
+  rsvp: async (code, reply) => { const i = find(code); i.rsvp = { ...structuredClone(reply), answers: answers(cfg.rsvp, reply.answers, reply.guests.some(g => g.coming)) }; i.replied_at = now(); i.opened_at ||= i.replied_at; save(); return {}; },
   content: async () => structuredClone(store.content || {}),
   saveContent: async (section, value) => { signedIn(); const v = clean[section](value); (store.content ||= {})[section] = v; save(); return { value: structuredClone(v) }; },
   photo: id => 'data:image/jpeg;base64,' + (store.photos?.[id] || ''),

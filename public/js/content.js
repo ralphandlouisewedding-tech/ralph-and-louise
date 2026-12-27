@@ -28,6 +28,26 @@ const date = (v, need) => {
   if ((d || need) && !(/^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)))) throw new Error('Please check the date.');
   return d;
 };
+// The couple's own questions for the reply. pick needs something to pick from.
+export const KINDS = { text: 'Short answer', long: 'Long answer', yes: 'Yes or no', pick: 'Choose one' };
+const asks = v => {
+  const seen = new Set();
+  return list(v, 10).map(x => ({
+    id: /^[a-z0-9]{6}$/.test(x?.id) ? x.id : '', q: text(x?.q, 160), kind: Object.hasOwn(KINDS, x?.kind) ? x.kind : 'text',
+    options: x?.kind === 'pick' ? [...new Set(list(x.options, 12).map(o => text(o, 60)).filter(Boolean))] : [], going: x?.going === true, need: x?.need === true,
+  })).filter(x => {
+    if (!x.id || !x.q || seen.has(x.id)) return false;
+    if (x.kind === 'pick' && x.options.length < 2) throw new Error(`Please give “${x.q}” at least two choices.`);
+    return seen.add(x.id);
+  });
+};
+// Keeps the answers that fit the questions. Each one carries its question, so it still makes sense after the couple rewrites or removes it.
+export const answers = (rsvp, given, going) => rsvp.asks.filter(x => going || !x.going).map(x => {
+  const raw = list(given, 20).find(g => g?.id === x.id)?.a, a = text(raw, x.kind === 'long' ? 500 : 200);
+  const fits = x.kind === 'yes' ? ['Yes', 'No'].includes(a) : x.kind === 'pick' ? x.options.includes(a) : !!a;
+  if (x.need && !fits) throw new Error(`Please answer “${x.q}”`);
+  return { id: x.id, q: x.q, a: fits ? a : '' };
+}).filter(x => x.a);
 export const SLOTS = { story: 'Our story', wide: 'Wide photo', print1: 'Print 1', print2: 'Print 2', print3: 'Print 3', print4: 'Print 4', print5: 'Print 5', venue: 'Venue' };
 const slot = (cfg, k) => (k === 'story' ? cfg.about : k === 'wide' ? cfg.photos.wide : k === 'venue' ? cfg.venue : cfg.photos.prints[k.slice(5) - 1]);
 // Each section is checked and trimmed to exactly what the site shows.
@@ -49,7 +69,10 @@ export const clean = {
   program: v => ({ moments: list(v.moments, 20).map(m => ({
     title: text(m?.title, 60), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(m?.time) ? m.time : '', at: ['ceremony', 'reception'].includes(m?.at) ? m.at : '',
   })).filter(m => m.title) }),
-  rsvp: v => ({ deadline: date(v.deadline) }),
+  rsvp: v => ({
+    deadline: date(v.deadline), title: text(v.title, 60) || 'Will you come?', guestsPerInvite: Math.min(20, Math.max(1, Math.round(Number(v.guestsPerInvite)) || 20)),
+    diet: v.diet !== false, dietText: text(v.dietText, 80) || 'Allergies or dietary needs', pets: v.pets !== false, petText: text(v.petText, 120) || 'Will you be bringing a furry companion?', asks: asks(v.asks),
+  }),
   questions: v => ({ list: list(v.list, 20).map(x => ({ q: text(x?.q, 120), a: text(x?.a, 600) })).filter(x => x.q && x.a) }),
 };
 
@@ -77,7 +100,7 @@ export function apply(cfg, saved = {}, photo) {
   if (saved.program) cfg.program.moments = saved.program.moments;
   if (saved.venue) for (const k of ['ceremony', 'reception']) Object.assign(cfg.venue[k], saved.venue[k]);
   if (saved.questions) cfg.questions = saved.questions.list;
-  if (saved.rsvp) cfg.rsvp.deadline = saved.rsvp.deadline || null;
+  if (saved.rsvp) Object.assign(cfg.rsvp, saved.rsvp);
   cfg.rsvp.deadlineText = day(cfg.rsvp.deadline);
   // The two addresses take their times from the program, so a time is only ever written once.
   for (const k of ['ceremony', 'reception']) cfg.venue[k].time = clock(cfg.program.moments.find(m => m.at === k)?.time);

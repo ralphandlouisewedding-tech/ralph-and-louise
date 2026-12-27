@@ -246,7 +246,7 @@ legend{font:28px/1.1 var(--show);float:left;padding:0;overflow-wrap:anywhere}
 #couple table{width:100%;border-collapse:collapse;text-align:left;font-size:14px}
 #couple :is(th,td){height:42px;padding:5px 12px;border-top:1px solid var(--line);font-weight:400;overflow-wrap:break-word;vertical-align:middle}
 #couple :is(th,td):first-child{padding-left:16px}#couple :is(th,td):last-child{padding-right:12px}
-#couple tbody th{font-weight:600;min-width:9em}
+#couple tbody th{font-weight:600;min-width:9em}#couple .scroll td:nth-child(n+3){min-width:9em}#couple .scroll td:nth-child(n+6){min-width:11em}
 #couple thead th{height:34px;padding-block:0;border-top:0;font-size:12.5px;font-weight:600;white-space:nowrap;color:var(--quiet);background:color-mix(in srgb,var(--wine) 6%,var(--paper))}
 thead button{min-height:34px;display:inline-flex;align-items:center;gap:8px;font-weight:600}thead button::after{content:"";width:7px;height:7px;border:solid;border-width:0 1.5px 1.5px 0;rotate:45deg;translate:0 -2px;opacity:0}thead button:hover::after{opacity:.4}[aria-sort] button::after{opacity:1!important}[aria-sort=ascending] button::after{rotate:225deg;translate:0 2px}
 #couple tbody tr:not(.fold-out):hover>*{background:color-mix(in srgb,var(--sage) 14%,var(--paper))}
@@ -300,6 +300,12 @@ thead button{min-height:34px;display:inline-flex;align-items:center;gap:8px;font
 .lines{list-style:none;margin:0;padding:0;display:grid;gap:12px}.lines li{display:grid;grid-template-columns:1fr 146px;gap:6px 14px}.lines .acts{align-self:start;padding-top:28px}
 .moment{display:grid;grid-template-columns:1fr 160px;gap:12px}.ask{display:grid;gap:8px}.more{justify-self:start}
 .f-questions .lines{gap:18px}.f-questions .lines li+li{padding-top:18px;border-top:1px solid var(--line)}
+.edit h4{margin:0;font:600 15px/1.4 var(--read);padding-top:16px;border-top:1px solid var(--line)}.edit h4+.soft{margin-top:-10px}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 18px;align-items:start}.two{display:grid;grid-template-columns:minmax(0,1fr) 160px;gap:12px}
+.edit .card,.f-rsvp .lines li{padding:14px;border:1px solid var(--line);border-radius:var(--r);background:#fff}.f-rsvp .lines li{grid-template-columns:minmax(0,1fr)}.f-rsvp .lines .acts{padding:0;justify-content:flex-start}
+.check{display:inline-flex;align-items:center;gap:9px;min-height:28px;font-size:14px;cursor:pointer}#couple .desk .check input{width:17px;height:17px;min-height:0;margin:0;padding:0;flex:none;accent-color:var(--burgundy)}.checks{display:flex;flex-wrap:wrap;gap:2px 22px}
+.quick{display:grid;gap:7px}.chips{display:flex;flex-wrap:wrap;gap:6px}#couple .chips .btn{border-style:dashed;min-width:0}
+.told{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 20px;margin:12px 0 0;padding-top:10px;border-top:1px dashed var(--line)}.told dt{font-size:13px;color:var(--quiet)}.told dd{margin:0;overflow-wrap:anywhere}
 .colors .lines{gap:8px}.colors .lines .acts{padding-top:4px}
 
 @media(max-width:1000px){
@@ -329,7 +335,7 @@ thead button{min-height:34px;display:inline-flex;align-items:center;gap:8px;font
 #couple .roll tr.fold-out{border:0;padding-top:0;margin-top:-2px}#couple .roll tr.fold-out td,#couple .roll td.empty{grid-column:1/-1}
 .pass-on{grid-template-columns:minmax(0,1fr);justify-items:center;gap:18px}.qr{width:min(64vw,236px)}.ways{width:100%;justify-items:stretch}.ways .row .btn{flex:1 1 auto}
 .content{grid-template-columns:88px minmax(0,1fr);gap:8px;margin-inline:-12px}.side{top:8px}.side button{min-height:42px;padding:0 8px;font-size:13.5px}
-.fields{padding:14px 12px 20px}.edit h3{padding:11px 12px}.lines li{grid-template-columns:minmax(0,1fr)}.lines .acts{padding:0!important;justify-content:flex-start}
+.fields{padding:14px 12px 20px}.edit h3{padding:11px 12px}.lines li,.two{grid-template-columns:minmax(0,1fr)}.lines .acts{padding:0!important;justify-content:flex-start}
 .edit .foot{padding:10px 12px}.edit .foot p:not(:empty){flex-basis:100%}.edit .foot .btn{flex:1}
 }
 @media(max-width:420px){.moment{grid-template-columns:minmax(0,1fr)}}

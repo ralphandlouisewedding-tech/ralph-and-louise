@@ -39,8 +39,10 @@ export default function couple(root, ctx) {
   const coming = i => i.rsvp.guests.filter(g => g.coming).length;
   const people = () => data.invites.flatMap(i => [...i.guests.map((name, n) => {
     const g = answer(i, name);
-    return { name, invitation: i.label, reply: g ? (g.coming ? 'Coming' : 'Can’t come') : 'Waiting', diet: g?.diet || '', pet: n ? '' : petOf(i) };
+    return { name, invitation: i.label, reply: g ? (g.coming ? 'Coming' : 'Can’t come') : 'Waiting', diet: g?.diet || '', pet: n ? '' : petOf(i), ...(!n && Object.fromEntries((i.rsvp?.answers || []).map(x => [x.id, x.a]))) };
   }), ...extras(i).map(g => ({ name: g.name, invitation: i.label, reply: 'Coming', diet: g.diet, pet: '' }))]);
+  // The couple's own questions, also those they removed after someone answered.
+  const asked = () => [...new Map([...data.invites.flatMap(i => i.rsvp?.answers || []), ...cfg.rsvp.asks].map(x => [x.id, x.q]))];
   const KIND = { Coming: 'yes', 'Can’t come': 'no', Waiting: 'wait' };
   const reply = r => el('span', { class: 'reply ' + KIND[r] }, r);
 
@@ -119,7 +121,8 @@ export default function couple(root, ctx) {
       const person = (name, r, note) => el('li', { class: 'reply ' + (KIND[r] || 'pet') }, el('span', {}, name, el('small', {}, r, note && `. ${note}`)));
       return [row, el('tr', { class: 'fold-out', id }, el('td', { colspan: '6' }, el('ul', { class: 'answers' },
         i.guests.map(name => { const g = answer(i, name); return person(name, g ? (g.coming ? 'Coming' : 'Can’t come') : 'Waiting', g?.diet); }),
-        more.map(g => person(g.name, 'Coming', ['Added in their reply', g.diet].filter(Boolean).join('. '))), pet && person(pet, 'Pet'))))];
+        more.map(g => person(g.name, 'Coming', ['Added in their reply', g.diet].filter(Boolean).join('. '))), pet && person(pet, 'Pet')),
+        i.rsvp?.answers?.length > 0 && el('dl', { class: 'told' }, i.rsvp.answers.map(x => el('div', {}, el('dt', {}, x.q), el('dd', {}, x.a))))))];
     }
 
     const label = el('input', { id: 'inv-label', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'Santos family' });
@@ -205,16 +208,17 @@ export default function couple(root, ctx) {
 
   // ---- every person's answer, for the caterer and the seating
   function replies(main) {
-    const COLS = [['name', 'Guest'], ['reply', 'Reply'], ['invitation', 'Invitation'], ['diet', 'Allergies or diet'], ['pet', 'Pet']];
+    const cols = () => [['name', 'Guest'], ['reply', 'Reply'], ['invitation', 'Invitation'], ['diet', 'Allergies or diet'], ['pet', 'Pet'], ...asked()];
     const MORE = { diet: 'With allergies or diet', pet: 'With a pet' };
     const box = el('div'), told = el('p', { class: 'soft', role: 'status' });
     refresh = () => {
-      const all = people(), q = find.trim().toLowerCase();
+      const COLS = cols(), all = people().map(p => Object.fromEntries(COLS.map(([k]) => [k, p[k] || '']))), q = find.trim().toLowerCase();
+      if (!COLS.some(c => c[0] === sort)) sort = 'name';
       const rows = all.filter(p => (!only || (MORE[only] ? p[only] : p.reply === only)) && (!q || Object.values(p).some(v => v.toLowerCase().includes(q))))
         .sort((a, b) => (!a[sort] - !b[sort]) || a[sort].localeCompare(b[sort]) * (down ? -1 : 1));   // blanks always last
       box.replaceChildren(table('Replies', COLS.map(([k, t]) => el('th', { scope: 'col', 'aria-sort': sort === k ? (down ? 'descending' : 'ascending') : null },
         act(t, () => { down = sort === k && !down; sort = k; refresh(); box.querySelector('[aria-sort] button').focus(); }, { class: '' }))),
-      rows.map(p => [p.name, reply(p.reply), p.invitation, p.diet, p.pet]), all.length ? 'No guests match.' : 'No guests yet. Add your first invitation in the guest list.'));
+      rows.map(p => COLS.map(([k]) => k === 'reply' ? reply(p.reply) : p[k])), all.length ? 'No guests match.' : 'No guests yet. Add your first invitation in the guest list.'));
       told.textContent = `${rows.length} of ${all.length} guests`;
     };
     const search = el('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search guests', oninput: () => { find = search.value; refresh(); } });
@@ -223,7 +227,7 @@ export default function couple(root, ctx) {
     pick.value = only;
     const copy = act('Copy for Google Sheets', async () => {
       const safe = v => { v = String(v).replace(/[\t\r\n]+/g, ' '); return /^[=+\-@]/.test(v) ? "'" + v : v; };
-      const tsv = [COLS.map(c => c[1]), ...people().map(p => COLS.map(([k]) => p[k]))].map(r => r.map(safe).join('\t')).join('\n');
+      const COLS = cols(), tsv = [COLS.map(c => c[1]), ...people().map(p => COLS.map(([k]) => p[k] || ''))].map(r => r.map(safe).join('\t')).join('\n');
       try { await navigator.clipboard.writeText(tsv); copy.textContent = 'Copied. Paste it in Sheets'; } catch { copy.textContent = 'Copy was blocked by the browser'; }
     }, { class: 'btn' });
     main.append(el('h2', {}, 'Replies'), el('div', { class: 'tools' }, search, pick, copy), panel('', box), told);

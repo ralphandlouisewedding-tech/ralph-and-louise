@@ -1,7 +1,7 @@
 // Private storage for replies and notes. Runs on Cloudflare Pages with a D1 database.
 // The one secret, set in Cloudflare and never in code: COUPLE_PASSCODE
 import cfg from '../../public/site.config.js';
-import { clean } from '../../public/js/content.js';
+import { clean, answers } from '../../public/js/content.js';
 
 const enc = new TextEncoder();
 const DAY = 86400;
@@ -83,18 +83,18 @@ async function findInvite(request, env, raw) {
   }
   return { ...row, guests: JSON.parse(row.guests), rsvp: row.rsvp ? JSON.parse(row.rsvp) : null };
 }
-// The last day to reply: the couple's own, or the one in the config until they set it.
-async function closed(env) {
+// How replies work: the couple's own settings, over the ones in the config.
+async function rules(env) {
   const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'content.rsvp'").first();
-  const day = row ? JSON.parse(row.value).deadline : cfg.rsvp.deadline;
-  return !!day && Date.now() > Date.parse(`${day}T23:59:59${cfg.rsvp.utcOffset}`);
+  return { ...cfg.rsvp, ...(row && JSON.parse(row.value)) };
 }
+const closed = ({ deadline, utcOffset }) => !!deadline && Date.now() > Date.parse(`${deadline}T23:59:59${utcOffset}`);
 const notesLeft = async (env, code) => cfg.rsvp.notesPerInvite - (await env.DB.prepare('SELECT COUNT(*) AS n FROM notes WHERE code = ?').bind(code).first()).n;
 
 const routes = {
   async 'GET invite'({ request, env, url }) {
     const i = await findInvite(request, env, url.searchParams.get('code'));
-    return json({ code: i.code, label: i.label, guests: i.guests, rsvp: i.rsvp, closed: await closed(env), notesLeft: await notesLeft(env, i.code) });
+    return json({ code: i.code, label: i.label, guests: i.guests, rsvp: i.rsvp, closed: closed(await rules(env)), notesLeft: await notesLeft(env, i.code) });
   },
   // Sent by the page itself once someone is really looking at it, so link previews in chat apps don't count.
   async 'POST opened'({ request, env, body }) {
@@ -106,7 +106,8 @@ const routes = {
   },
   async 'POST rsvp'({ request, env, body }) {
     const i = await findInvite(request, env, body.code);
-    if (await closed(env)) throw new Stop(403, 'Replies are now closed.');
+    const rsvp = await rules(env);
+    if (closed(rsvp)) throw new Stop(403, 'Replies are now closed.');
     // Everyone named on the invitation answers. Whoever comes along with them is added below.
     const guests = i.guests.map(name => {
       const g = Array.isArray(body.guests) && body.guests.find(x => x?.name === name);
@@ -114,15 +115,17 @@ const routes = {
       return { name, coming: g.coming, diet: g.coming ? str(g.diet, 200, false) : '' };
     });
     const more = guests.some(g => g.coming) && Array.isArray(body.guests) ? body.guests.filter(g => g?.added === true) : [];
-    if (more.length && guests.length + more.length > cfg.rsvp.guestsPerInvite) throw new Stop(400, `One invitation can bring up to ${cfg.rsvp.guestsPerInvite} people.`);
+    if (more.length && guests.length + more.length > rsvp.guestsPerInvite) throw new Stop(400, `One invitation can bring up to ${Math.max(rsvp.guestsPerInvite, guests.length)} people.`);
     guests.push(...more.map(g => ({ name: str(g.name, 80, false), coming: true, diet: str(g.diet, 200, false), added: true })));
     let pet = null;
-    if (cfg.rsvp.pets && body.pet && guests.some(g => g.coming)) {
+    if (rsvp.pets && body.pet && guests.some(g => g.coming)) {
       const count = Math.round(Number(body.pet.count));
       if (!(count >= 1 && count <= 9)) throw new Stop(400, 'Please check the number of pets.');
       pet = { name: str(body.pet.name, 60), type: str(body.pet.type, 60), count };
     }
-    await env.DB.prepare('UPDATE invites SET rsvp = ?, replied_at = CURRENT_TIMESTAMP, opened_at = COALESCE(opened_at, CURRENT_TIMESTAMP) WHERE code = ?').bind(JSON.stringify({ guests, pet }), i.code).run();
+    let own;
+    try { own = answers(rsvp, body.answers, guests.some(g => g.coming)); } catch (e) { throw new Stop(400, e.message); }
+    await env.DB.prepare('UPDATE invites SET rsvp = ?, replied_at = CURRENT_TIMESTAMP, opened_at = COALESCE(opened_at, CURRENT_TIMESTAMP) WHERE code = ?').bind(JSON.stringify({ guests, pet, answers: own }), i.code).run();
     return json({ ok: true });
   },
   // What the couple changed on the site. Only keys that start with content. ever leave the settings table.

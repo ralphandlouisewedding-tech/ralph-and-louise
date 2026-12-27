@@ -3,7 +3,7 @@ import { el } from './util.js';
 import cfg from '../site.config.js';
 import api from './api.js';
 import { mapFrame } from './venue.js';
-import { SLOTS, original, shown } from './content.js';
+import { KINDS, SLOTS, original, shown } from './content.js';
 
 // What is being typed stays here until it is saved, also when the couple looks at another page first.
 const drafts = {};
@@ -14,10 +14,16 @@ const now = {
   about: () => ({ line: cfg.about.line || '', text: cfg.about.text || '' }),
   venue: () => Object.fromEntries(['ceremony', 'reception'].map(k => [k, { name: cfg.venue[k].name || '', address: cfg.venue[k].address || '', map: cfg.venue[k].map || '' }])),
   program: () => ({ moments: cfg.program.moments.map(m => ({ title: m.title, time: m.time || '', at: m.at || '' })) }),
-  rsvp: () => ({ deadline: cfg.rsvp.deadline || '' }),
+  rsvp: () => { const { deadline, title, guestsPerInvite, diet, dietText, pets, petText, asks } = cfg.rsvp; return { deadline: deadline || '', title, guestsPerInvite, diet, dietText, pets, petText, asks: structuredClone(asks) }; },
   questions: () => ({ list: cfg.questions.map(x => ({ ...x })) }),
 };
 const TABS = [['details', 'Details'], ['about', 'Story'], ['photos', 'Photos'], ['venue', 'Place'], ['program', 'Time'], ['dress', 'Dress code'], ['rsvp', 'RSVP'], ['questions', 'Questions']];
+// Questions many couples ask, ready to add.
+const READY = [
+  { q: 'Your mobile number', kind: 'text', going: true }, { q: 'A song that will get you dancing', kind: 'text', going: true }, { q: 'A message for us', kind: 'long' },
+  { q: 'Do you need a ride?', kind: 'yes', going: true }, { q: 'Do you need a parking space?', kind: 'yes', going: true }, { q: 'Which meal would you like?', kind: 'pick', options: ['Beef', 'Chicken', 'Fish', 'Vegetarian'], going: true },
+];
+const newAsk = more => ({ id: Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'abcdefghijklmnopqrstuvwxyz234567'[b % 32]).join(''), q: '', kind: 'text', options: [], going: false, need: false, ...structuredClone(more) });
 const SEE = { details: 'date' };
 let tab = 'details', n = 0;
 
@@ -49,24 +55,46 @@ export default function editor(main, ctx, act, fail) {
     const touch = () => { save.disabled = !changed(); told.textContent = changed() ? 'Not saved yet.' : ''; error.textContent = ''; };
 
     // A label with its box, tied to one value of the draft.
-    function field(of, name, label, { hint, tag = 'input', ...props } = {}) {
-      const id = 'edit-' + n++, input = el(tag, { id, autocomplete: 'off', oninput: () => { of[name] = input.value; touch(); }, ...props, 'aria-describedby': hint ? id + '-hint' : null });
+    function field(of, name, label, { hint, tag = 'input', kids = [], ...props } = {}) {
+      const id = 'edit-' + n++, input = el(tag, { id, autocomplete: 'off', oninput: () => { of[name] = props.type === 'number' ? +input.value : input.value; touch(); }, ...props, 'aria-describedby': hint ? id + '-hint' : null }, kids);
       input.value = of[name];
       return el('div', { class: 'field' }, el('label', { for: id }, label), input, hint && el('small', { id: id + '-hint' }, hint));
     }
+    const check = (of, name, label, then) => {
+      const input = el('input', { type: 'checkbox', onchange: () => { of[name] = input.checked; then?.(); touch(); } });
+      input.checked = of[name];
+      return el('label', { class: 'check' }, input, label);
+    };
+    // A question the site already has: it can be turned off or worded another way.
+    function built(on, words, name, label, max) {
+      const box = field(draft, words, 'Question', { maxlength: String(max) }), look = () => { box.hidden = !draft[on]; };
+      look();
+      return el('fieldset', { class: 'card' }, el('legend', { class: 'sr' }, name), check(draft, on, label, look), box);
+    }
+    function ask(x) {
+      const choices = { get text() { return x.options.join('\n'); }, set text(v) { x.options = v.split('\n'); } };
+      const pick = field(choices, 'text', 'Choices, one on each line', { tag: 'textarea', rows: '3', maxlength: '800', placeholder: 'Beef\nChicken\nVegetarian' });
+      const look = () => { pick.hidden = x.kind !== 'pick'; };
+      look();
+      return el('div', { class: 'ask' }, el('div', { class: 'two', onchange: look }, field(x, 'q', 'Question', { maxlength: '160' }), field(x, 'kind', 'Kind of answer', { tag: 'select', kids: Object.entries(KINDS).map(([v, t]) => el('option', { value: v }, t)) })), pick,
+        el('div', { class: 'checks' }, check(x, 'need', 'Must be answered'), check(x, 'going', 'Only ask guests who are coming')));
+    }
     // A list whose lines can be added, moved up and removed.
-    function lines(items, line, name, add, blank, max = 20) {
+    function lines(items, line, name, add, blank, max = 20, ready = []) {
       const rows = el('ol', { class: 'lines' });
       const draw = to => {
         rows.replaceChildren(...items.map((item, i) => el('li', {}, line(item), el('div', { class: 'acts' },
           i > 0 && act('Move up', () => { items.splice(i - 1, 0, items.splice(i, 1)[0]); draw(i - 1); touch(); }, { 'aria-label': `Move ${item[name] || 'this'} up` }),
           act('Remove', () => { items.splice(i, 1); draw(Math.min(i, items.length - 1)); touch(); }, { 'aria-label': `Remove ${item[name] || 'this'}` })))));
         more.hidden = items.length >= max;
+        chips.replaceChildren(...ready.filter(r => !more.hidden && !items.some(x => x[name] === r[name])).map(r => act('+ ' + r[name], () => { items.push(newAsk(r)); draw(items.length - 1); touch(); })));
+        quick.hidden = !chips.children.length;
         if (to != null) (rows.children[to]?.querySelector('input') || more).focus();
       };
+      const chips = el('div', { class: 'chips' }), quick = el('div', { class: 'quick' }, el('small', {}, 'Ready to add'), chips);
       const more = act(add, () => { items.push(blank()); draw(items.length - 1); touch(); }, { class: 'btn small more' });
       draw();
-      return [rows, more];
+      return [rows, more, quick];
     }
 
     // A photo shown whole. Pressing it marks the part that must stay in view when a screen crops it.
@@ -117,7 +145,15 @@ export default function editor(main, ctx, act, fail) {
       }),
       program: () => [el('p', { class: 'soft' }, 'The ceremony and reception times also show beside their addresses and in the invitation. Leave a time empty to show “To follow”.'),
         ...lines(draft.moments, m => el('div', { class: 'moment' }, field(m, 'title', 'What happens', { maxlength: '60' }), field(m, 'time', 'Time', { type: 'time' })), 'title', '+ Add to the program', () => ({ title: '', time: '', at: '' }))],
-      rsvp: () => [field(draft, 'deadline', 'Last day to reply', { type: 'date', hint: 'Guests cannot reply or change their reply after this day. Leave it empty to keep replies open.' })],
+      rsvp: () => [
+        el('div', { class: 'pair' },
+          field(draft, 'title', 'Heading', { maxlength: '60' }),
+          field(draft, 'deadline', 'Last day to reply', { type: 'date', hint: 'Leave it empty to keep replies open.' }),
+          field(draft, 'guestsPerInvite', 'Most people on one invitation', { type: 'number', min: '1', max: '20', required: true, inputmode: 'numeric', hint: 'Counts the names on the invitation and everyone they add.' })),
+        el('h4', {}, 'Always asked'), el('p', { class: 'soft' }, 'Who is coming, and how many.'),
+        el('h4', {}, 'Ready-made questions'), el('div', { class: 'pair' }, built('diet', 'dietText', 'Food', 'Ask about food', 80), built('pets', 'petText', 'Pets', 'Ask about pets', 120)),
+        el('h4', {}, 'Your own questions'), el('p', { class: 'soft' }, 'Asked once for each invitation. The answers show in your guest list and replies.'),
+        ...lines(draft.asks, ask, 'q', '+ Add a question', newAsk, 10, READY)],
       questions: () => lines(draft.list, x => el('div', { class: 'ask' }, field(x, 'q', 'Question', { maxlength: '120' }), field(x, 'a', 'Answer', { tag: 'textarea', rows: '2', maxlength: '600' })), 'q', '+ Add a question', () => ({ q: '', a: '' })),
     };
 

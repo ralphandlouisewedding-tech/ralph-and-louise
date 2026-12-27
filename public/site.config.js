@@ -128,7 +128,11 @@ export default {
 
   // deadline: '2028-02-27' closes replies at the end of that day, Philippine time
   // guestsPerInvite: the most people one invitation can bring
-  rsvp: { deadline: null, utcOffset: '+08:00', pets: true, notesPerInvite: 3, guestsPerInvite: 20 },
+  // diet and pets: whether to ask about them. asks: the couple's own questions, made in the dashboard
+  rsvp: {
+    deadline: null, utcOffset: '+08:00', notesPerInvite: 3, guestsPerInvite: 20,
+    title: 'Will you come?', diet: true, dietText: 'Allergies or dietary needs', pets: true, petText: 'Will you be bringing a furry companion?', asks: [],
+  },
 
   // Logos in the footer. null shows the logo without a link; put the full address between quotes to link it.
   // WhatsApp addresses look like https://wa.me/ followed by the number with its country code.
