@@ -98,7 +98,7 @@ export default function couple(root, ctx) {
           const g = answer(i, name), r = g ? (g.coming ? 'Coming' : 'Can’t come') : 'Waiting';
           return el('li', { class: 'reply ' + KIND[r] }, el('span', {}, name, el('small', {}, r, g?.diet && `. ${g.diet}`)));
         }), extras(i).map(g => el('li', { class: 'reply yes' }, el('span', {}, g.name, el('small', {}, 'Added in their reply', g.diet && `. ${g.diet}`)))), pet && el('li', { class: 'reply pet' }, el('span', {}, pet, el('small', {}, 'Pet'))))),
-        el('td', { class: 'link' }, act(code(i, 3), () => sheet(i), { class: 'mini', 'aria-label': `QR code and link for ${i.label}` }), el('span', {}, copier(cfg.preview ? i.code : linkFor(i.code), cfg.preview ? 'Copy code' : 'Copy link'), act('QR and share', () => sheet(i)))),
+        el('td', { class: 'link' }, el('span', {}, copier(cfg.preview ? i.code : linkFor(i.code), cfg.preview ? 'Copy code' : 'Copy link'), act('QR and share', () => sheet(i)))),
         el('td', { class: 'end' }, act('Delete', () => remove(i), { 'aria-label': `Delete ${i.label}` })));
     }
 
