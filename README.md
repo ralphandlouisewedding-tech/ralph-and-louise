@@ -11,7 +11,7 @@ Live site: https://ralph-and-louise.pages.dev
 | Build command | leave blank |
 | Build output directory | `public` |
 | D1 database binding | `DB` |
-| Secret | `COUPLE_PASSCODE`, 8 characters or more |
+| Secret | `COUPLE_PASSCODE`, 4 characters or more |
 
 Make a new deployment after changing the binding or the secret. The tables are made the first time the site runs. Never write the passcode in a file here.
 

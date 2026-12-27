@@ -30,8 +30,22 @@ const ctx = {
     invite = await api.invite(String(code).trim().toUpperCase());
     try { localStorage.setItem('invite', invite.code); } catch { /* fine without */ }
     listeners.forEach(fn => fn(invite));
+    seen(invite.code);
   },
 };
+// Tells the couple their link was opened: only after the page has been on screen for a moment, and once a visit.
+const told = new Set();
+function seen(code) {
+  if (told.has(code)) return;
+  told.add(code);
+  let timer;
+  const watch = () => {
+    clearTimeout(timer);
+    if (!document.hidden) timer = setTimeout(() => { document.removeEventListener('visibilitychange', watch); api.opened(code).catch(() => told.delete(code)); }, 2000);
+  };
+  document.addEventListener('visibilitychange', watch);
+  watch();
+}
 
 const site = document.getElementById('site'), room = document.getElementById('couple');
 for (const name of cfg.sections) {

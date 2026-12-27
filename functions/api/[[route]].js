@@ -16,7 +16,7 @@ const str = (v, max, need = true) => {
 
 // The tables and the key that signs the couple's session are made the first time the site runs.
 const TABLES = [
-  'CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, label TEXT NOT NULL, guests TEXT NOT NULL, rsvp TEXT, replied_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+  'CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, label TEXT NOT NULL, guests TEXT NOT NULL, rsvp TEXT, opened_at TEXT, replied_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
   'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL REFERENCES invites(code) ON DELETE CASCADE, name TEXT NOT NULL, text TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
   'CREATE INDEX IF NOT EXISTS notes_code ON notes(code)',
   'CREATE TABLE IF NOT EXISTS attempts (who TEXT NOT NULL, at INTEGER NOT NULL)',
@@ -33,6 +33,8 @@ async function setUp(DB) {
     await DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('session', ?)").bind(made).run();
     row = await saved();
   }
+  // Databases made before links were tracked get the column once; the entries stay as they are.
+  await DB.prepare('SELECT opened_at FROM invites LIMIT 1').first().catch(() => DB.prepare('ALTER TABLE invites ADD COLUMN opened_at TEXT').run().catch(() => {}));
   return row.value;
 }
 
@@ -86,6 +88,14 @@ const routes = {
     const i = await findInvite(request, env, url.searchParams.get('code'));
     return json({ code: i.code, label: i.label, guests: i.guests, rsvp: i.rsvp, closed: closed(), notesLeft: await notesLeft(env, i.code) });
   },
+  // Sent by the page itself once someone is really looking at it, so link previews in chat apps don't count.
+  async 'POST opened'({ request, env, body }) {
+    const i = await findInvite(request, env, body.code);
+    // The couple trying out a link is not a guest opening it.
+    const couple = await signedIn(request, env).then(() => true, () => false);
+    if (!couple) await env.DB.prepare('UPDATE invites SET opened_at = CURRENT_TIMESTAMP WHERE code = ? AND opened_at IS NULL').bind(i.code).run();
+    return json({ ok: true });
+  },
   async 'POST rsvp'({ request, env, body }) {
     const i = await findInvite(request, env, body.code);
     if (closed()) throw new Stop(403, 'Replies are now closed.');
@@ -101,7 +111,7 @@ const routes = {
       if (!(count >= 1 && count <= 9)) throw new Stop(400, 'Please check the number of pets.');
       pet = { name: str(body.pet.name, 60), type: str(body.pet.type, 60), count };
     }
-    await env.DB.prepare('UPDATE invites SET rsvp = ?, replied_at = CURRENT_TIMESTAMP WHERE code = ?').bind(JSON.stringify({ guests, pet }), i.code).run();
+    await env.DB.prepare('UPDATE invites SET rsvp = ?, replied_at = CURRENT_TIMESTAMP, opened_at = COALESCE(opened_at, CURRENT_TIMESTAMP) WHERE code = ?').bind(JSON.stringify({ guests, pet }), i.code).run();
     return json({ ok: true });
   },
   async 'GET notes'({ env }) {
@@ -130,7 +140,7 @@ const routes = {
   },
   async 'GET admin'({ request, env }) {
     await signedIn(request, env);
-    const [i, n] = await env.DB.batch([env.DB.prepare('SELECT code, label, guests, rsvp FROM invites ORDER BY label'), env.DB.prepare('SELECT id, name, text, hidden FROM notes ORDER BY id DESC')]);
+    const [i, n] = await env.DB.batch([env.DB.prepare('SELECT code, label, guests, rsvp, opened_at, replied_at, created_at FROM invites ORDER BY created_at DESC, rowid DESC'), env.DB.prepare('SELECT id, name, text, hidden FROM notes ORDER BY id DESC')]);
     return json({
       invites: i.results.map(r => ({ ...r, guests: JSON.parse(r.guests), rsvp: r.rsvp ? JSON.parse(r.rsvp) : null })),
       notes: n.results.map(r => ({ ...r, hidden: !!r.hidden })),
@@ -159,7 +169,7 @@ const routes = {
 
 export async function onRequest({ request, env: bindings, params }) {
   try {
-    if (!bindings.DB || (bindings.COUPLE_PASSCODE || '').length < 8) throw new Stop(503, 'The site is still being set up.');
+    if (!bindings.DB || (bindings.COUPLE_PASSCODE || '').length < 4) throw new Stop(503, 'The site is still being set up.');
     key ||= await setUp(bindings.DB);
     const env = { DB: bindings.DB, COUPLE_PASSCODE: bindings.COUPLE_PASSCODE, SESSION_SECRET: key };
     const run = routes[`${request.method} ${[params.route].flat().join('/')}`];

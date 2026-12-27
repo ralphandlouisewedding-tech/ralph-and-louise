@@ -13,6 +13,7 @@ async function call(path, method = 'GET', body) {
 }
 const live = {
   invite: code => call('invite?code=' + encodeURIComponent(code)),
+  opened: code => call('opened', 'POST', { code }),
   rsvp: (code, reply) => call('rsvp', 'POST', { code, ...reply }),
   notes: () => call('notes').then(r => r.notes),
   addNote: (code, note) => call('notes', 'POST', { code, ...note }),
@@ -40,11 +41,13 @@ const desk = () => samples || store, keep = () => { if (!samples) save(); };
 const signedIn = () => { if (!open) throw Object.assign(new Error('Please sign in.'), { status: 401 }); };
 const left = code => cfg.rsvp.notesPerInvite - store.notes.filter(n => n.code === code).length;
 const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
 const preview = {
   // Only in the preview: whoever is trying the page types the names a real invitation would already carry.
-  introduce: async names => { const code = newCode(); store.invites.push({ code, label: names[0], guests: names, rsvp: null }); save(); return { code }; },
+  introduce: async names => { const code = newCode(); store.invites.push({ code, label: names[0], guests: names, rsvp: null, created_at: now() }); save(); return { code }; },
   invite: async code => { const i = find(code); return { ...structuredClone(i), notesLeft: left(i.code), closed: false }; },
-  rsvp: async (code, reply) => { find(code).rsvp = structuredClone(reply); save(); return {}; },
+  opened: async code => { find(code).opened_at ||= now(); save(); return {}; },
+  rsvp: async (code, reply) => { const i = find(code); i.rsvp = structuredClone(reply); i.replied_at = now(); i.opened_at ||= i.replied_at; save(); return {}; },
   notes: async () => store.notes.filter(n => !n.hidden).map(({ id, name, text }) => ({ id, name, text })),
   addNote: async (code, { name, text }) => {
     const c = find(code).code;
@@ -60,7 +63,7 @@ const preview = {
   addInvite: async ({ label, guests }) => {
     signedIn(); samples = null;
     const code = newCode();
-    store.invites.push({ code, label, guests, rsvp: null }); save();
+    store.invites.unshift({ code, label, guests, rsvp: null, created_at: now() }); save();
     return { code };
   },
   removeInvite: async code => { signedIn(); const d = desk(); d.invites = d.invites.filter(i => i.code !== code); d.notes = d.notes.filter(n => n.code !== code); keep(); return {}; },
