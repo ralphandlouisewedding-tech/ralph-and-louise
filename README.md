@@ -18,6 +18,7 @@ Make a new deployment after changing the binding or the secret. The tables are m
 ## Where things are
 - `public/site.config.js`: names, date, program, venue, dress code, questions and social links
 - `functions/api/`: RSVP, guestbook and dashboard
-- Dashboard: open `/#couple` on the site. The couple can change the details, story, photos, places, times, dress code, last day to reply and questions there; what they save wins over the config
+- `public/js/policy.js`: privacy, terms and credits, opened from the footer
+- Dashboard: open `/#couple` on the site. The couple can change the details, story, photos, places, times, dress code, RSVP questions, last day to reply and good-to-know questions there; what they save wins over the config
 
 Fonts: Imperial Script, Belleza and Gilda Display (SIL Open Font License). QR codes: qrcode-generator (MIT).

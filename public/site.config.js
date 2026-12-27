@@ -142,4 +142,5 @@ export default {
   // An excerpt with its own fade in and out. null hides the music buttons.
   // Needs a licence from the rights holders before the site is public.
   music: null,
+  musicCredit: null, // title, artist and licence, shown under Privacy and terms
 };

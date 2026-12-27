@@ -44,7 +44,7 @@ async function shrink(file) {
 }
 
 export default function editor(main, ctx, act, fail) {
-  const tabs = el('div', { class: 'side', role: 'group', 'aria-label': 'Part of the site' }), box = el('div', { class: 'panel edit' });
+  const tabs = el('div', { class: 'parts', role: 'group', 'aria-label': 'Part of the site' }), box = el('div', { class: 'panel edit' });
   main.append(el('h2', {}, 'Site content'), el('div', { class: 'content' }, tabs, box));
   show();
 

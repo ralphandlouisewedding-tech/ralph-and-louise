@@ -122,7 +122,7 @@ export default function couple(root, ctx) {
       return [row, el('tr', { class: 'fold-out', id }, el('td', { colspan: '6' }, el('ul', { class: 'answers' },
         i.guests.map(name => { const g = answer(i, name); return person(name, g ? (g.coming ? 'Coming' : 'Can’t come') : 'Waiting', g?.diet); }),
         more.map(g => person(g.name, 'Coming', ['Added in their reply', g.diet].filter(Boolean).join('. '))), pet && person(pet, 'Pet')),
-        i.rsvp?.answers?.length > 0 && el('dl', { class: 'told' }, i.rsvp.answers.map(x => el('div', {}, el('dt', {}, x.q), el('dd', {}, x.a))))))];
+        i.rsvp?.answers?.length > 0 && el('dl', { class: 'said' }, i.rsvp.answers.map(x => el('div', {}, el('dt', {}, x.q), el('dd', {}, x.a))))))];
     }
 
     const label = el('input', { id: 'inv-label', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'Santos family' });
