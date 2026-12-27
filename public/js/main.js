@@ -1,0 +1,88 @@
+import cfg from '../site.config.js';
+import { el, calm, onFrame } from './util.js';
+import api from './api.js';
+import film from './film.js';
+import about from './about.js';
+import photos from './photos.js';
+import date from './date.js';
+import program from './program.js';
+import venue from './venue.js';
+import dress from './dress.js';
+import questions from './questions.js';
+import rsvp from './rsvp.js';
+import guestbook from './guestbook.js';
+import couple from './couple.js';
+import music from './music.js';
+import footer from './footer.js';
+import { settle } from './picture.js';
+
+const sections = { film, about, photos, date, program, venue, dress, questions, rsvp, guestbook };
+const labels = { about: 'Our story', photos: 'Photographs', date: 'The date', program: 'The day', venue: 'Venue', dress: 'What to wear', questions: 'Good to know', rsvp: 'RSVP' };
+for (const [k, v] of Object.entries(cfg.theme)) document.documentElement.style.setProperty('--' + k, v);
+
+// The invitation a guest opened, shared by every section that needs it.
+let invite = null;
+const listeners = [];
+const ctx = {
+  music: music(cfg),
+  onInvite(fn) { listeners.push(fn); fn(invite); },
+  async open(code) {
+    invite = await api.invite(String(code).trim().toUpperCase());
+    try { localStorage.setItem('invite', invite.code); } catch { /* fine without */ }
+    listeners.forEach(fn => fn(invite));
+  },
+};
+
+const site = document.getElementById('site'), room = document.getElementById('couple');
+for (const name of cfg.sections) {
+  const node = el('section', { id: name, class: 's-' + name + (name === 'film' ? '' : ' page') });
+  site.append(node);
+  try { sections[name](node, cfg, ctx); } catch (e) { console.error(name, e); }
+}
+site.append(footer(cfg, labels));
+
+const menu = document.getElementById('menu'), toggle = document.getElementById('toggle');
+menu.append(...cfg.sections.filter(s => labels[s]).map(s => el('a', { href: '#' + s }, labels[s])));
+const setMenu = on => { menu.hidden = !on; toggle.setAttribute('aria-expanded', String(on)); toggle.textContent = on ? 'Close' : 'Menu'; document.documentElement.classList.toggle('still', on); };
+toggle.addEventListener('click', () => { setMenu(menu.hidden); if (!menu.hidden) menu.firstChild.focus(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); toggle.focus(); } });
+
+// While the song plays, the bar offers a way to stop it from anywhere on the page.
+if (ctx.music) toggle.before(ctx.music.button('', 'Music off', true));
+
+// The bar's ink follows whichever section is behind it.
+const bar = document.querySelector('.bar');
+const reink = () => {
+  if (!menu.hidden) { bar.dataset.ink = 'light'; bar.dataset.over = ''; return; }
+  const under = [...site.children].find(n => !n.hidden && n.getBoundingClientRect().bottom > 90);
+  if (under) { bar.dataset.ink = under.dataset.ink || 'dark'; bar.dataset.over = under.dataset.over ?? (under.id && under.id !== 'film' ? 'page' : ''); }
+};
+onFrame(document.body, reink);
+
+const enter = couple(room, ctx);
+function route() {
+  const id = location.hash.slice(1), inside = id === 'couple';
+  if (room.hidden === inside) { // moving between the site and the private room
+    room.hidden = !inside; site.hidden = inside; document.querySelector('.bar').hidden = inside;
+    if (inside) { enter(); scrollTo(0, 0); }
+  }
+  setMenu(false);
+  if (!inside && id) (id === 'top' ? site : document.getElementById(id))?.scrollIntoView({ behavior: 'auto' });
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a) return;
+  e.preventDefault();
+  const id = a.getAttribute('href');
+  if (location.hash === id) route(); else location.hash = id;
+});
+addEventListener('hashchange', route);
+
+const linked = new URLSearchParams(location.search).get('i');
+let saved = null;
+try { saved = localStorage.getItem('invite'); } catch { /* fine without */ }
+const code = linked || saved;
+if (code) ctx.open(code).catch(e => console.info(e.message));
+if (calm) document.documentElement.classList.add('calm');
+route();
+settle(site);

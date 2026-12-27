@@ -1,0 +1,181 @@
+// Private storage for replies and notes. Runs on Cloudflare Pages with a D1 database.
+// The one secret, set in Cloudflare and never in code: COUPLE_PASSCODE
+import cfg from '../../public/site.config.js';
+
+const enc = new TextEncoder();
+const DAY = 86400;
+const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), {
+  status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', ...headers },
+});
+class Stop extends Error { constructor(status, message) { super(message); this.status = status; } }
+const str = (v, max, need = true) => {
+  const s = typeof v === 'string' ? v.trim().slice(0, max) : '';
+  if (need && !s) throw new Stop(400, 'Please fill in every field.');
+  return s;
+};
+
+// The tables and the key that signs the couple's session are made the first time the site runs.
+const TABLES = [
+  'CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, label TEXT NOT NULL, guests TEXT NOT NULL, rsvp TEXT, replied_at TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+  'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL REFERENCES invites(code) ON DELETE CASCADE, name TEXT NOT NULL, text TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)',
+  'CREATE INDEX IF NOT EXISTS notes_code ON notes(code)',
+  'CREATE TABLE IF NOT EXISTS attempts (who TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS attempts_who ON attempts(who, at)',
+  'CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+];
+let key = null;
+async function setUp(DB) {
+  const saved = () => DB.prepare("SELECT value FROM settings WHERE key = 'session'").first();
+  let row = await saved().catch(() => null);
+  if (!row) {
+    await DB.batch(TABLES.map(sql => DB.prepare(sql)));
+    const made = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
+    await DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('session', ?)").bind(made).run();
+    row = await saved();
+  }
+  return row.value;
+}
+
+async function sign(secret, text) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, enc.encode(text));
+  return [...new Uint8Array(mac)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+// Compares two values without revealing where they differ.
+async function same(secret, a, b) {
+  const [x, y] = await Promise.all([sign(secret, a), sign(secret, b)]);
+  let d = 0;
+  for (let i = 0; i < x.length; i++) d |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return d === 0;
+}
+// Changing the passcode signs every device out.
+const stamp = (env, until) => sign(env.SESSION_SECRET, `couple.${until}.${env.COUPLE_PASSCODE}`);
+async function signedIn(request, env) {
+  const m = /(?:^|;\s*)couple=(\d+)\.([0-9a-f]{64})/.exec(request.headers.get('cookie') || '');
+  if (!m || +m[1] < Date.now() / 1000 || !(await same(env.SESSION_SECRET, m[2], await stamp(env, m[1])))) throw new Stop(401, 'Please sign in.');
+}
+
+async function limit(request, env, kind, max, record) {
+  const who = await sign(env.SESSION_SECRET, `${kind}.${request.headers.get('cf-connecting-ip') || 'local'}`), now = Math.floor(Date.now() / 1000);
+  if (record) {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM attempts WHERE at < ?').bind(now - 900),
+      env.DB.prepare('INSERT INTO attempts (who, at) VALUES (?, ?)').bind(who, now),
+    ]);
+    return;
+  }
+  const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM attempts WHERE who = ? AND at > ?').bind(who, now - 900).first();
+  if (row.n >= max) throw new Stop(429, 'Too many tries. Please wait 15 minutes.');
+}
+
+async function findInvite(request, env, raw) {
+  const code = str(raw, 20).toUpperCase();
+  await limit(request, env, 'code', 30);
+  const row = await env.DB.prepare('SELECT * FROM invites WHERE code = ?').bind(code).first();
+  if (!row) {
+    await limit(request, env, 'code', 30, true);
+    throw new Stop(404, 'We couldn’t find that code.');
+  }
+  return { ...row, guests: JSON.parse(row.guests), rsvp: row.rsvp ? JSON.parse(row.rsvp) : null };
+}
+const closed = () => !!cfg.rsvp.deadline && Date.now() > Date.parse(`${cfg.rsvp.deadline}T23:59:59${cfg.rsvp.utcOffset}`);
+const notesLeft = async (env, code) => cfg.rsvp.notesPerInvite - (await env.DB.prepare('SELECT COUNT(*) AS n FROM notes WHERE code = ?').bind(code).first()).n;
+
+const routes = {
+  async 'GET invite'({ request, env, url }) {
+    const i = await findInvite(request, env, url.searchParams.get('code'));
+    return json({ code: i.code, label: i.label, guests: i.guests, rsvp: i.rsvp, closed: closed(), notesLeft: await notesLeft(env, i.code) });
+  },
+  async 'POST rsvp'({ request, env, body }) {
+    const i = await findInvite(request, env, body.code);
+    if (closed()) throw new Stop(403, 'Replies are now closed.');
+    // Only the names on the invitation can be answered for: no added guests.
+    const guests = i.guests.map(name => {
+      const g = Array.isArray(body.guests) && body.guests.find(x => x?.name === name);
+      if (!g || typeof g.coming !== 'boolean') throw new Stop(400, `Please answer for ${name}.`);
+      return { name, coming: g.coming, diet: g.coming ? str(g.diet, 200, false) : '' };
+    });
+    let pet = null;
+    if (cfg.rsvp.pets && body.pet && guests.some(g => g.coming)) {
+      const count = Math.round(Number(body.pet.count));
+      if (!(count >= 1 && count <= 9)) throw new Stop(400, 'Please check the number of pets.');
+      pet = { name: str(body.pet.name, 60), type: str(body.pet.type, 60), count };
+    }
+    await env.DB.prepare('UPDATE invites SET rsvp = ?, replied_at = CURRENT_TIMESTAMP WHERE code = ?').bind(JSON.stringify({ guests, pet }), i.code).run();
+    return json({ ok: true });
+  },
+  async 'GET notes'({ env }) {
+    const { results } = await env.DB.prepare('SELECT id, name, text FROM notes WHERE hidden = 0 ORDER BY id').all();
+    return json({ notes: results });
+  },
+  async 'POST notes'({ request, env, body }) {
+    const i = await findInvite(request, env, body.code);
+    // Counted inside the insert, so two quick taps cannot pass the limit.
+    const row = await env.DB.prepare('INSERT INTO notes (code, name, text) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM notes WHERE code = ?1) < ?4 RETURNING id')
+      .bind(i.code, str(body.name, 40), str(body.text, 140), cfg.rsvp.notesPerInvite).first();
+    if (!row) throw new Stop(403, 'All the notes for this invitation are already planted.');
+    return json({ id: row.id, notesLeft: await notesLeft(env, i.code) });
+  },
+  async 'POST login'({ request, env, body }) {
+    await limit(request, env, 'login', 8);
+    if (!(await same(env.SESSION_SECRET, str(body.passcode, 200), env.COUPLE_PASSCODE))) {
+      await limit(request, env, 'login', 8, true);
+      throw new Stop(403, 'That passcode is not right.');
+    }
+    const until = Math.floor(Date.now() / 1000) + 14 * DAY;
+    return json({ ok: true }, 200, { 'set-cookie': `couple=${until}.${await stamp(env, until)}; Path=/api; Max-Age=${14 * DAY}; HttpOnly; Secure; SameSite=Strict` });
+  },
+  async 'POST logout'() {
+    return json({ ok: true }, 200, { 'set-cookie': 'couple=; Path=/api; Max-Age=0; HttpOnly; Secure; SameSite=Strict' });
+  },
+  async 'GET admin'({ request, env }) {
+    await signedIn(request, env);
+    const [i, n] = await env.DB.batch([env.DB.prepare('SELECT code, label, guests, rsvp FROM invites ORDER BY label'), env.DB.prepare('SELECT id, name, text, hidden FROM notes ORDER BY id DESC')]);
+    return json({
+      invites: i.results.map(r => ({ ...r, guests: JSON.parse(r.guests), rsvp: r.rsvp ? JSON.parse(r.rsvp) : null })),
+      notes: n.results.map(r => ({ ...r, hidden: !!r.hidden })),
+    });
+  },
+  async 'POST admin/invites'({ request, env, body }) {
+    await signedIn(request, env);
+    const guests = [...new Set((Array.isArray(body.guests) ? body.guests : []).slice(0, 20).map(g => str(g, 80)))];
+    if (!guests.length) throw new Stop(400, 'Add at least one name.');
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+    await env.DB.prepare('INSERT INTO invites (code, label, guests) VALUES (?, ?, ?)').bind(code, str(body.label, 80), JSON.stringify(guests)).run();
+    return json({ code });
+  },
+  async 'DELETE admin/invites'({ request, env, body }) {
+    await signedIn(request, env);
+    const code = str(body.code, 20);
+    await env.DB.batch([env.DB.prepare('DELETE FROM notes WHERE code = ?').bind(code), env.DB.prepare('DELETE FROM invites WHERE code = ?').bind(code)]);
+    return json({ ok: true });
+  },
+  async 'POST admin/notes'({ request, env, body }) {
+    await signedIn(request, env);
+    await env.DB.prepare('UPDATE notes SET hidden = ? WHERE id = ?').bind(body.hidden ? 1 : 0, Number(body.id)).run();
+    return json({ ok: true });
+  },
+};
+
+export async function onRequest({ request, env: bindings, params }) {
+  try {
+    if (!bindings.DB || (bindings.COUPLE_PASSCODE || '').length < 8) throw new Stop(503, 'The site is still being set up.');
+    key ||= await setUp(bindings.DB);
+    const env = { DB: bindings.DB, COUPLE_PASSCODE: bindings.COUPLE_PASSCODE, SESSION_SECRET: key };
+    const run = routes[`${request.method} ${[params.route].flat().join('/')}`];
+    if (!run) throw new Stop(404, 'Not found.');
+    let body = {};
+    if (request.method !== 'GET') {
+      if (!(request.headers.get('content-type') || '').startsWith('application/json')) throw new Stop(415, 'Not accepted.');
+      const text = await request.text();
+      if (text.length > 20000) throw new Stop(413, 'That is too long.');
+      try { body = JSON.parse(text); } catch { throw new Stop(400, 'Not accepted.'); }
+      if (!body || typeof body !== 'object') throw new Stop(400, 'Not accepted.');
+    }
+    return await run({ request, env, body, url: new URL(request.url) });
+  } catch (e) {
+    if (e instanceof Stop) return json({ error: e.message }, e.status);
+    console.error(e);
+    return json({ error: 'Something went wrong. Please try again.' }, 500);
+  }
+}
