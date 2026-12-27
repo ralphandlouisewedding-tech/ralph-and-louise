@@ -102,10 +102,10 @@ export default function couple(root, ctx) {
         el('td', { class: 'end' }, act('Delete', () => remove(i), { 'aria-label': `Delete ${i.label}` })));
     }
 
-    const label = el('input', { id: 'inv-label', form: 'add', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'Santos family' });
-    const names = el('input', { id: 'inv-guests', form: 'add', maxlength: '1000', autocomplete: 'off', placeholder: 'Maria Santos' });
-    const add = el('button', { class: 'btn full', form: 'add' }, 'Add');
-    const form = el('form', { id: 'add', hidden: true, onsubmit: async e => {
+    const label = el('input', { id: 'inv-label', maxlength: '80', required: true, autocomplete: 'off', placeholder: 'Santos family' });
+    const names = el('input', { id: 'inv-guests', maxlength: '1000', autocomplete: 'off', placeholder: 'Maria Santos' });
+    const add = el('button', { class: 'btn full' }, 'Add');
+    const form = el('form', { class: 'panel adding', 'aria-label': 'Add an invitation', onsubmit: async e => {
       e.preventDefault(); error.textContent = '';
       const to = label.value.trim(), guests = [...new Set(names.value.split(/[,\n]/).map(s => s.trim()).filter(Boolean))];
       if (!to) return;
@@ -117,7 +117,8 @@ export default function couple(root, ctx) {
         refresh();
         sheet(data.invites.find(i => i.code === fresh), label);
       } catch (x) { fail(error, x); } finally { add.disabled = false; }
-    } });
+    } }, el('label', { class: 'field', for: 'inv-label' }, 'Invitation for', label),
+      el('label', { class: 'field', for: 'inv-guests' }, 'Who replies for them. They add how many are coming.', names), add);
 
     function remove(i) {
       const wrong = el('p', { class: 'error', role: 'alert' });
@@ -134,13 +135,9 @@ export default function couple(root, ctx) {
     pick.value = order;
     main.append(
       el('header', { class: 'top' }, el('h2', {}, 'Guest list'), el('p', {}, days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} until ${cfg.dateText}` : cfg.dateText), sums, share),
-      el('div', { class: 'tools' }, tabs, search, pick), form, error,
+      form, error, el('div', { class: 'tools' }, tabs, search, pick),
       panel('', el('table', { class: 'roll' },
         el('thead', {}, el('tr', {}, ['Invitation', 'Status', 'How many', 'Guests and answers', 'Their link'].map(t => el('th', { scope: 'col' }, t)), el('th', { scope: 'col' }, el('span', { class: 'sr' }, 'Delete')))),
-        el('tbody', { class: 'new' }, el('tr', {},
-          el('td', { colspan: '2' }, el('label', { class: 'field', for: 'inv-label' }, 'Invitation for', label)),
-          el('td', { colspan: '3' }, el('label', { class: 'field', for: 'inv-guests' }, 'Who replies for them. They add how many are coming.', names)),
-          el('td', { class: 'end' }, add))),
         body)), told);
     refresh();
   }
@@ -232,7 +229,7 @@ export default function couple(root, ctx) {
     try {
       const next = await api.admin(), changed = JSON.stringify(next) !== JSON.stringify(data);
       // Never redraw under someone's fingers: a focused row button keeps its place until the next round.
-      if (!changed || root.querySelector('dialog') || document.activeElement?.closest('#couple tbody:not(.new)')) return;
+      if (!changed || root.querySelector('dialog') || document.activeElement?.closest('#couple tbody')) return;
       data = next; refresh();
     } catch (e) { if (e.status === 401) signIn(); }
   }
