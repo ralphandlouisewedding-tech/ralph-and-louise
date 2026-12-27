@@ -45,7 +45,7 @@ let samples = null;
 const desk = () => samples || store, keep = () => { if (!samples) save(); };
 const signedIn = () => { if (!open) throw Object.assign(new Error('Please sign in.'), { status: 401 }); };
 const left = code => cfg.rsvp.notesPerInvite - store.notes.filter(n => n.code === code).length;
-const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
 const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
 const preview = {
   // Only in the preview: whoever is trying the page types the names a real invitation would already carry.
@@ -56,7 +56,7 @@ const preview = {
   content: async () => structuredClone(store.content || {}),
   saveContent: async (section, value) => { signedIn(); const v = clean[section](value); (store.content ||= {})[section] = v; save(); return { value: structuredClone(v) }; },
   photo: id => 'data:image/jpeg;base64,' + (store.photos?.[id] || ''),
-  addPhoto: async data => { signedIn(); const id = (newCode() + newCode()).slice(0, 16).toLowerCase(); (store.photos ||= {})[id] = data; save(); return { id }; },
+  addPhoto: async data => { signedIn(); const id = (newCode() + newCode() + newCode()).slice(0, 16).toLowerCase(); (store.photos ||= {})[id] = data; save(); return { id }; },
   notes: async () => store.notes.filter(n => !n.hidden).map(({ id, name, text }) => ({ id, name, text })),
   addNote: async (code, { name, text }) => {
     const c = find(code).code;

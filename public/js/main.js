@@ -109,7 +109,8 @@ document.addEventListener('click', e => {
 });
 addEventListener('hashchange', route);
 
-const linked = new URLSearchParams(location.search).get('i');
+// A guest's link ends in their code: /ABC234
+const linked = /^\/([a-z2-9]{6,10})\/?$/i.exec(location.pathname)?.[1];
 let saved = null;
 try { saved = localStorage.getItem('invite'); } catch { /* fine without */ }
 const code = linked || saved;

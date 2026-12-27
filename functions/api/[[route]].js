@@ -195,9 +195,13 @@ const routes = {
     await signedIn(request, env);
     const guests = [...new Set((Array.isArray(body.guests) ? body.guests : []).slice(0, 20).map(g => str(g, 80)))];
     if (!guests.length) throw new Stop(400, 'Add at least one name.');
-    const code = Array.from(crypto.getRandomValues(new Uint8Array(10)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
-    await env.DB.prepare('INSERT INTO invites (code, label, guests) VALUES (?, ?, ?)').bind(code, str(body.label, 80), JSON.stringify(guests)).run();
-    return json({ code });
+    const label = str(body.label, 80);
+    // Six characters keep the link short: about a billion codes, and wrong tries are limited. A code already in use is drawn again.
+    for (let n = 0; n < 5; n++) {
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+      if (await env.DB.prepare('INSERT INTO invites (code, label, guests) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING code').bind(code, label, JSON.stringify(guests)).first()) return json({ code });
+    }
+    throw new Error('No free code.');
   },
   async 'DELETE admin/invites'({ request, env, body }) {
     await signedIn(request, env);

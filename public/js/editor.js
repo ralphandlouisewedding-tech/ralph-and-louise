@@ -38,8 +38,8 @@ async function shrink(file) {
 }
 
 export default function editor(main, ctx, act, fail) {
-  const tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': 'Part of the site' }), box = el('div', { class: 'panel edit' });
-  main.append(el('h2', {}, 'Site content'), tabs, box);
+  const tabs = el('div', { class: 'side', role: 'group', 'aria-label': 'Part of the site' }), box = el('div', { class: 'panel edit' });
+  main.append(el('h2', {}, 'Site content'), el('div', { class: 'content' }, tabs, box));
   show();
 
   function show(focus) {
@@ -64,7 +64,7 @@ export default function editor(main, ctx, act, fail) {
         more.hidden = items.length >= max;
         if (to != null) (rows.children[to]?.querySelector('input') || more).focus();
       };
-      const more = act(add, () => { items.push(blank()); draw(items.length - 1); touch(); }, { class: 'more' });
+      const more = act(add, () => { items.push(blank()); draw(items.length - 1); touch(); }, { class: 'btn small more' });
       draw();
       return [rows, more];
     }
@@ -132,9 +132,9 @@ export default function editor(main, ctx, act, fail) {
         // Anything typed while it was saving stays.
         if (JSON.stringify(draft) === sent) { delete drafts[key]; if (form.isConnected) show().textContent = 'Saved. Guests see it now.'; } else touch();
       } catch (x) { save.disabled = false; fail(error, x); }
-    } }, FORMS[key](), error, el('div', { class: 'row' }, save, el('a', { href: '#' + (SEE[key] || key) }, 'See it on the site'), told));
+    } }, el('h3', {}, TABS.find(t => t[0] === key)[1]), el('div', { class: 'fields f-' + key }, FORMS[key]()), error, el('div', { class: 'foot' }, told, el('a', { class: 'btn', href: '#' + (SEE[key] || key) }, 'See it on the site'), save));
     box.replaceChildren(form);
-    tabs.replaceChildren(...TABS.map(([k, t]) => act(t, () => { tab = k; show(true); }, { 'aria-pressed': String(k === tab) })));
+    tabs.replaceChildren(...TABS.map(([k, t]) => act(t, () => { tab = k; show(true); if (scrollY > main.offsetTop) scrollTo(0, main.offsetTop); }, { class: '', 'aria-pressed': String(k === tab) })));
     if (focus) tabs.querySelector('[aria-pressed=true]').focus();
     touch();
     return told;
