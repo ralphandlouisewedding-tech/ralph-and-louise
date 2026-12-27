@@ -2,6 +2,7 @@
 import { el } from './util.js';
 import cfg from '../site.config.js';
 import api from './api.js';
+import { mapFrame } from './venue.js';
 
 // What is being typed stays here until it is saved, also when the couple looks at another page first.
 const drafts = {};
@@ -51,9 +52,14 @@ export default function editor(main, ctx, act, fail) {
       about: () => [
         field(draft, 'line', 'Opening line', { maxlength: '120' }),
         field(draft, 'text', 'Your story', { tag: 'textarea', rows: '7', maxlength: '2000', hint: 'How you met, the proposal, or anything you want guests to know.' })],
-      venue: () => [['ceremony', 'Ceremony'], ['reception', 'Reception']].map(([k, title]) => el('fieldset', {}, el('legend', {}, title),
-        field(draft[k], 'name', 'Venue', { maxlength: '120' }), field(draft[k], 'address', 'Address', { maxlength: '240' }),
-        field(draft[k], 'map', 'Google Maps link', { type: 'url', maxlength: '600', placeholder: 'https://', hint: 'Adds an “Open the map” button.' }))),
+      venue: () => [['ceremony', 'Ceremony'], ['reception', 'Reception']].map(([k, title]) => {
+        // The map guests will see, so a wrong pin is noticed here first.
+        const map = el('div', { class: 'look' }), look = () => { const f = mapFrame(draft[k], title); if (f?.src !== map.firstChild?.src) map.replaceChildren(...(f ? [f] : [])); };
+        look();
+        return el('fieldset', { onchange: look }, el('legend', {}, title),
+          field(draft[k], 'name', 'Venue', { maxlength: '120' }), field(draft[k], 'address', 'Address', { maxlength: '240', hint: 'The map on the site comes from the venue and address.' }), map,
+          field(draft[k], 'map', 'Google Maps link (optional)', { maxlength: '2500', placeholder: 'https://', hint: 'For the “Open the map” button. If the pin above is wrong, open the place in Google Maps, choose Share, then Embed a map, and paste the code here.' }));
+      }),
       program: () => [el('p', { class: 'soft' }, 'The ceremony and reception times also show beside their addresses and in the invitation. Leave a time empty to show “To follow”.'),
         ...lines(draft.moments, m => el('div', { class: 'moment' }, field(m, 'title', 'What happens', { maxlength: '60' }), field(m, 'time', 'Time', { type: 'time' })), 'title', '+ Add to the program', () => ({ title: '', time: '', at: '' }))],
       rsvp: () => [field(draft, 'deadline', 'Last day to reply', { type: 'date', hint: 'Guests cannot reply or change their reply after this day. Leave it empty to keep replies open.' })],

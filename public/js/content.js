@@ -3,10 +3,19 @@
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const list = (v, max) => (Array.isArray(v) ? v : []).slice(0, max);
 const place = v => {
-  const map = text(v?.map, 600);
+  // Google's own embed code works here too: only its address is kept.
+  const code = text(v?.map, 2500), map = (/<iframe[^>]*\ssrc="([^"]+)"/i.exec(code)?.[1].replaceAll('&amp;', '&') || code).slice(0, 1500);
   if (map && !/^https:\/\/[^\s/]+\.[^\s]+$/i.test(map)) throw new Error('Please paste the full map link. It starts with https://');
   return { name: text(v?.name, 120), address: text(v?.address, 240), map };
 };
+// Where a place is on Google Maps: the picture inside the page, and the link that opens it. Empty until there is an address.
+export function maps({ name, address, map }) {
+  const own = /^https:\/\/www\.google\.com\/maps\/embed\?/.test(map || ''), at = address && encodeURIComponent([name, address].filter(Boolean).join(', '));
+  return {
+    frame: own ? map : at ? `https://www.google.com/maps?q=${at}&z=16&output=embed` : '',
+    link: map && !own ? map : at ? `https://www.google.com/maps/search/?api=1&query=${at}` : '',
+  };
+}
 // Each section is checked and trimmed to exactly what the site shows.
 export const clean = {
   about: v => ({ line: text(v.line, 120), text: text(v.text, 2000) }),
